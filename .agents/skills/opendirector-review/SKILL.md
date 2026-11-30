@@ -1,6 +1,6 @@
 ---
 name: opendirector-review
-description: Review one OpenDirector pull request tip, verify evidence, and report PASS, WITHHOLD, or REQUEST CHANGES. Use when asked to review a PR or score its committed candidate before submission.
+description: Review one OpenDirector pull request tip, verify evidence, and report PASS, WITHHOLD, or REQUEST CHANGES. Use to review or score an OpenDirector PR or to score a committed candidate before submission.
 ---
 
 # OpenDirector review

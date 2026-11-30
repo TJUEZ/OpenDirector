@@ -155,20 +155,21 @@ Acceptance focuses on output that actually meets creative requirements, recovera
 
 ## AI-authored PR submission
 
-Before opening an AI-authored PR or marking an existing draft ready,
-start a separate subagent that did not contribute to the change. Give it
-the full base and committed candidate head SHAs, the intended PR body,
+Before opening an AI-authored PR, updating its head, or marking a draft
+ready, start a separate subagent that did not contribute to the change.
+Give it the full base and committed candidate head SHAs, the intended PR body,
 and check and artifact evidence. Ask it to use the
 [candidate review mode](.agents/skills/opendirector-review/SKILL.md#score-an-unpublished-candidate)
 and return findings and a score.
 
 Proceed when the subagent scores the candidate **at least 80/100** and
 blocking findings are resolved. Address a lower or withheld score with
-fixes or evidence, then request a fresh review. Rescore after a change to
-the candidate or material claims or evidence. When no subagent is
-available, keep submission pending and report the blocker.
+fixes or evidence, then request a fresh review. Before submission, confirm
+the current target base and outgoing head still match the review. Rescore
+if either SHA or any material claim or evidence changes. When no subagent
+is available, keep submission pending and report the blocker.
 
-Record the independent score, reviewed head, and material validation gaps
+Record the independent score, reviewed base and head, and material validation gaps
 in the PR body. Follow the existing PR review and Release checks process.
 
 ## Documentation maintenance
