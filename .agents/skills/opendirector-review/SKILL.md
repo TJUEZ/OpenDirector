@@ -1,6 +1,6 @@
 ---
 name: opendirector-review
-description: Review one OpenDirector pull request tip, verify evidence, and report PASS, WITHHOLD, or REQUEST CHANGES. Use when asked to review or score an OpenDirector PR or tip.
+description: Review one OpenDirector pull request tip, verify evidence, and report PASS, WITHHOLD, or REQUEST CHANGES. Use when asked to review a PR or score its committed candidate before submission.
 ---
 
 # OpenDirector review
@@ -44,6 +44,19 @@ docs instead of restating them: [validation](../../../docs/development/validatio
 architecture pages indexed from [docs/README.md](../../../docs/README.md).
 Review the tip against the fetched default branch. If the tip is itself
 the rule change, say so and review that change.
+
+## Score an unpublished candidate
+
+For author-delegated pre-review, read the review guidance at the pinned
+target base. Review the committed diff between the supplied base and head,
+the draft PR body, any linked Issue, and the test and artifact evidence.
+Apply the issue-fit, architecture, test, and evidence criteria below.
+List applicable PR-triggered checks that have yet to run.
+
+Keep this review read-only. Return findings and the
+[advisory score](#advisory-score) to the author for the supplied SHAs.
+Withhold the total on a stale or materially incomplete snapshot. Use
+the live PR workflow and its verdicts below for formal PR review.
 
 ## Establish the tip
 

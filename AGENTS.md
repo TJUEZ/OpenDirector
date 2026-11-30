@@ -153,6 +153,24 @@ Acceptance focuses on output that actually meets creative requirements, recovera
 - Production studios, complete scriptwriting and full-series delivery systems, additional model capabilities, and background rendering engines require explicit requirements; do not expand scope automatically because of the unified project model.
 - When adding or changing user-visible content, follow the new-feature checklist in [Bilingual interface](docs/development/i18n.md) and run `npm run check:i18n`. Automated checks alone are insufficient; switch between both languages and inspect the new flow.
 
+## AI-authored PR submission
+
+Before opening an AI-authored PR or marking an existing draft ready,
+start a separate subagent that did not contribute to the change. Give it
+the full base and committed candidate head SHAs, the intended PR body,
+and check and artifact evidence. Ask it to use the
+[candidate review mode](.agents/skills/opendirector-review/SKILL.md#score-an-unpublished-candidate)
+and return findings and a score.
+
+Proceed when the subagent scores the candidate **at least 80/100** and
+blocking findings are resolved. Address a lower or withheld score with
+fixes or evidence, then request a fresh review. Rescore after a change to
+the candidate or material claims or evidence. When no subagent is
+available, keep submission pending and report the blocker.
+
+Record the independent score, reviewed head, and material validation gaps
+in the PR body. Follow the existing PR review and Release checks process.
+
 ## Documentation maintenance
 
 Update this document when architectural principles or development direction change; do not maintain implementation progress here. The [documentation index and maintenance rules](docs/README.md) index the formal documentation, which is delivered with the code through Git.

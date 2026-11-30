@@ -22,6 +22,7 @@ Say what you ran locally and what you left to Release checks. Name checks you co
 
 - Local:
 - Left to CI:
+- For AI-authored PRs, include the independent pre-review score, reviewed head, and any material validation gaps.
 
 ## Evidence that it works
 
