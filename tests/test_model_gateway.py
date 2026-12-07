@@ -33,8 +33,8 @@ class Stream(httpx.AsyncByteStream):
 
 
 @asynccontextmanager
-async def gateway_server(tmp_path, handler, *, broken_cleanup=False):
-    trace = tmp_path / 'model.jsonl'
+async def gateway_server(tmp_path, handler, *, broken_cleanup=False, traced=True):
+    trace = tmp_path / 'model.jsonl' if traced else None
     gateway = ModelGateway(
         {'modelId': 'fixture', 'url': 'http://provider.invalid', 'authMode': 'none'},
         'auto', 'local-token', 'project', 'turn', httpx.MockTransport(handler), trace_path=trace,
@@ -158,6 +158,27 @@ def test_trace_summarises_inline_media_but_forwards_it_unchanged(tmp_path):
     assert traced[1]['content'] == f'Attached media from tool result:\n{expected}\nthen text'
     assert traced[2]['content'] == _summary(b'AAAAA')
     assert (tmp_path / 'model.jsonl').stat().st_size < 8000
+
+
+def test_disabled_trace_never_summarises_the_request(tmp_path, monkeypatch):
+    import opendirector.agent.model_gateway as module
+
+    def called(_):
+        raise AssertionError('request summarised although tracing is disabled')
+
+    monkeypatch.setattr(module, 'trace_safe_payload', called)
+    uri = 'data:image/png;base64,' + base64.b64encode(b'x' * 500).decode()
+
+    async def run():
+        async with gateway_server(tmp_path, lambda _: httpx.Response(
+                200, headers={'content-type': 'text/event-stream'}, content=b'ok'), traced=False) as (_, url):
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream('POST', url, headers={'Authorization': 'Bearer local-token'},
+                                         json={'messages': [{'role': 'user', 'content': uri}]}) as response:
+                    assert response.status_code == 200
+                    assert await response.aread() == b'ok'
+    asyncio.run(run())
+    assert not (tmp_path / 'model.jsonl').exists()
 
 
 def test_trace_failure_never_fails_the_live_request(tmp_path, monkeypatch):

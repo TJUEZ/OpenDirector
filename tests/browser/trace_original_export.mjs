@@ -185,12 +185,12 @@ const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const labels = {
   "zh-CN": { exportButton: "下载原始轨迹（.zip）", failed: "原始轨迹下载失败，未保存不完整压缩包。",
     running: "有轮次仍在执行。请等待执行结束后再下载原始轨迹。",
-    runningError: /第 2 轮仍在执行/, partial: /压缩包已保存，但有 1 个来源超过 64 MiB 上限.*第 1 轮 model（65 MiB）/, read403: /第 2 轮、来源 codex（HTTP 403）/,
+    runningError: /第 2 轮仍在执行/, partial: /压缩包已保存，但有 1 个来源放不进剩余的归档预算.*第 1 轮 model（65 MiB）/, read403: /第 2 轮、来源 codex（HTTP 403）/,
     empty: "该对话还没有已执行的轮次。", title: "对话轨迹" },
   "en-US": { exportButton: "Download original trace (.zip)",
     failed: "Could not download original traces. No partial archive was saved.",
     running: "A turn is still running. Wait for it to finish before downloading original traces.",
-    runningError: /Turn 2 is still running/, partial: /The archive was saved without 1 source\(s\) that did not fit the 64 MiB limit.*turn 1 model \(65 MiB\)/, read403: /turn 2, source codex \(HTTP 403\)/,
+    runningError: /Turn 2 is still running/, partial: /The archive was saved without 1 source\(s\) that did not fit the remaining archive budget.*turn 1 model \(65 MiB\)/, read403: /turn 2, source codex \(HTTP 403\)/,
     empty: "This conversation has no executed turns.", title: "Conversation trace" },
 };
 
@@ -344,7 +344,6 @@ try {
   }
 
   // Blocked and refused exports: explicit message, no download, no partial ZIP.
-  // An oversized source is the exception: it is left out and named, and the rest is downloaded.
   const indexRoute = /\/assistant\/conversations\/[^/]+\/trace$/;
   async function withStatus(page, state) {
     await page.route(indexRoute, async (route) => {
@@ -406,7 +405,7 @@ try {
       const packed = unpack(await readFile(await oversized.path()));
       const manifest = JSON.parse(packed.get("manifest.json").toString("utf8"));
       const omitted = manifest.turns[0].sources.find((entry) => entry.source === "model");
-      assert.deepEqual(omitted, { source: "model", status: "omitted", reason: "exceeds-archive-limit", bytes: huge.length });
+      assert.deepEqual(omitted, { source: "model", status: "omitted", reason: "exceeds-remaining-budget", bytes: huge.length });
       assert.equal(packed.has("turn-0001/model.jsonl"), false);
       assert.ok(packed.has("turn-0001/opencode.jsonl"), "the runtime log of the same turn is still saved");
       assert.ok(packed.has("turn-0002/codex.jsonl"), "later turns are still saved");

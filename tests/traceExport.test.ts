@@ -131,7 +131,7 @@ test("total cap includes ZIP overhead: a source that fits alone is omitted, not 
   const { entries } = await zipOf(archive);
   assert.deepEqual(entries.map((entry) => entry.name), ["manifest.json"]);
   assert.deepEqual(manifestOf(entries).turns[0].sources, [
-    { source: "codex", status: "omitted", reason: "exceeds-archive-limit", bytesAtLeast: 1000 }]);
+    { source: "codex", status: "omitted", reason: "exceeds-remaining-budget", bytesAtLeast: 1000 }]);
 });
 
 test("every cap yields either a ZIP within the cap whose manifest matches it, or tooLarge for the manifest alone", async () => {
@@ -191,7 +191,7 @@ test("sources over the cumulative cap are omitted and cancelled, and later sourc
   assert.deepEqual(second.omitted, [{ turn: 1, source: "codex", bytes: 70 * MiB, exact: true }]);
   assert.equal(declared.spy.cancelled, 0, "the body was never read");
   assert.deepEqual(manifestOf((await zipOf(second)).entries).turns[0].sources, [
-    { source: "codex", status: "omitted", reason: "exceeds-archive-limit", bytes: 70 * MiB }]);
+    { source: "codex", status: "omitted", reason: "exceeds-remaining-budget", bytes: 70 * MiB }]);
 });
 
 test("a huge model log is omitted with its size while the runtime log is still exported", async () => {
@@ -204,7 +204,7 @@ test("a huge model log is omitted with its size while the runtime log is still e
   const { entries } = await zipOf(archive);
   assert.deepEqual(entries.map((entry) => entry.name), ["manifest.json", "turn-0001/opencode.jsonl"]);
   assert.deepEqual(manifestOf(entries).turns[0].sources, [
-    { source: "model", status: "omitted", reason: "exceeds-archive-limit", bytes: Math.trunc(1.27 * 1024 * MiB) },
+    { source: "model", status: "omitted", reason: "exceeds-remaining-budget", bytes: Math.trunc(1.27 * 1024 * MiB) },
     { source: "opencode", file: "turn-0001/opencode.jsonl", bytes: runtime.length, status: "included" }]);
 });
 

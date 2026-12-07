@@ -1,8 +1,6 @@
 /** Exact-byte, user-triggered archive of per-turn raw trace files. No normalization or redaction.
  * Sources are read one at a time, so the archive is not an atomic snapshot: it is only produced
- * when no turn is running before and after the reads, and any inconsistency fails the export.
- * A source that does not fit the size budget is left out whole and recorded in the manifest,
- * so an oversized log never blocks the export of everything else. */
+ * when no turn is running before and after the reads, and any inconsistency fails the export. */
 import { createZip, type ZipEntry } from "./zipArchive.ts";
 import { traceRuntime, traceSources, type ConversationTurn } from "./traceTurns.ts";
 
@@ -46,15 +44,12 @@ export type TraceExportOptions = {
   maxArchiveBytes?: number;
 };
 
-/** A source left out of the archive because it exceeded the size budget. `exact` is false when the
- * server gave no length, in which case `bytes` is only what had been seen when reading stopped. */
 export type OmittedSource = { turn: number; source: string; bytes: number; exact: boolean };
-/** The ZIP plus the sources it had to leave out (also listed in its manifest). */
 export type TraceArchive = Blob & { omitted: readonly OmittedSource[] };
 type SourceEntry = {
   source: string; file?: string; bytes?: number; bytesAtLeast?: number;
   status: "included" | "missing" | "unsupported" | "omitted";
-  reason?: "exceeds-archive-limit";
+  reason?: "exceeds-remaining-budget";
 };
 type Overflow = { overflow: true; bytes: number; exact: boolean };
 type JobEntry = { jobId: string; status: string; adopted: boolean };
@@ -91,8 +86,7 @@ async function discard(response: Response): Promise<void> {
   await response.body?.cancel().catch(() => undefined);
 }
 
-/** Read bytes, not text; cancel the stream on any failure so no response is left open. A body that
- * does not fit `limit` is cancelled as soon as that is known and reported as an `Overflow`. */
+/** Read bytes, not text; cancel the stream on any failure so no response is left open. */
 async function readBytes(response: Response, limit: number, signal: AbortSignal,
   turn: number, source: string): Promise<Uint8Array | Overflow> {
   const header = response.headers.get("content-length");
@@ -171,7 +165,7 @@ async function linkedJobs(fetcher: typeof fetch, base: string, id: string,
 }
 
 function omission(source: string, bytes: number, exact: boolean): SourceEntry {
-  return { source, status: "omitted", reason: "exceeds-archive-limit", ...(exact ? { bytes } : { bytesAtLeast: bytes }) };
+  return { source, status: "omitted", reason: "exceeds-remaining-budget", ...(exact ? { bytes } : { bytesAtLeast: bytes }) };
 }
 
 const archiveOverhead = (path: string) => 30 + 46 + 2 * encoder.encode(path).length;
@@ -183,10 +177,9 @@ function assertIdle(turns: ConversationTurn[]): void {
 }
 
 /**
- * Re-checks turn status, then reads every source as-is. Missing (404) logs and sources too large
- * for the remaining size budget appear in the manifest (the latter with their original size when
- * known, and are listed in `omitted`); any other failure, timeout or cancellation aborts the whole
- * export and no archive is returned. All turns are included, regardless of which UI panels are expanded.
+ * Re-checks turn status, then reads every source as-is. Missing (404) logs and sources over the
+ * remaining size budget appear in the manifest; any other failure, timeout or cancellation aborts
+ * the whole export and no archive is returned. All turns are included, regardless of which UI panels are expanded.
  */
 export async function conversationTraceArchive(project: string, conversationId: string,
   options: TraceExportOptions = {}): Promise<TraceArchive> {
@@ -271,8 +264,6 @@ export async function conversationTraceArchive(project: string, conversationId: 
     warning: "Original trace data may include credentials, prompts, tool inputs/outputs and private paths. Review before sharing.",
     turns: manifestTurns,
   }, null, 2) + "\n");
-  // The manifest is part of the budget but its size is only known now. If it does not fit, drop the
-  // largest included sources (recording them as omitted) until it does, so it never blocks the export.
   let manifest = render();
   while (used + manifest.length > limit && kept.length > 0) {
     const largest = kept.reduce((best, item, index) =>
