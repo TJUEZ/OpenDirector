@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { conversationTraceArchive, TraceExportError, type TraceArchive, type TraceExportErrorCode } from "../src/canvas/traceExport.ts";
+import {
+  conversationTraceArchive, omittedSizeLabel, TraceExportError, type TraceArchive, type TraceExportErrorCode,
+} from "../src/canvas/traceExport.ts";
 import type { ConversationTurn } from "../src/canvas/traceTurns.ts";
 import { parseZip } from "./traceZip.ts";
 
@@ -192,6 +194,17 @@ test("sources over the cumulative cap are omitted and cancelled, and later sourc
   assert.equal(declared.spy.cancelled, 0, "the body was never read");
   assert.deepEqual(manifestOf((await zipOf(second)).entries).turns[0].sources, [
     { source: "codex", status: "omitted", reason: "exceeds-remaining-budget", bytes: 70 * MiB }]);
+});
+
+test("omitted size labels never round a lower bound up", () => {
+  const label = (bytes: number, exact: boolean) => omittedSizeLabel({ turn: 1, source: "model", bytes, exact });
+  assert.equal(label(MiB * 2.56, true), "2.6 MiB");
+  assert.equal(label(MiB * 9.96, true), "10.0 MiB");
+  assert.equal(label(MiB * 9.96, false), "≥ 9.9 MiB", "a carry into 10 would claim more than was read");
+  assert.equal(label(MiB * 10.6, true), "11 MiB");
+  assert.equal(label(MiB * 10.6, false), "≥ 10 MiB");
+  assert.equal(label(MiB * 65, false), "≥ 65 MiB");
+  assert.equal(label(1000, false), "≥ 0.0 MiB");
 });
 
 test("a huge model log is omitted with its size while the runtime log is still exported", async () => {

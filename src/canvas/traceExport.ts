@@ -164,6 +164,14 @@ async function linkedJobs(fetcher: typeof fetch, base: string, id: string,
   }
 }
 
+export function omittedSizeLabel({ bytes, exact }: OmittedSource): string {
+  const mib = bytes / 1048576;
+  const text = mib >= 10
+    ? String(exact ? Math.round(mib) : Math.floor(mib))
+    : (exact ? mib : Math.floor(bytes * 10 / 1048576) / 10).toFixed(1);
+  return (exact ? "" : "≥ ") + text + " MiB";
+}
+
 function omission(source: string, bytes: number, exact: boolean): SourceEntry {
   return { source, status: "omitted", reason: "exceeds-remaining-budget", ...(exact ? { bytes } : { bytesAtLeast: bytes }) };
 }

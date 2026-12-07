@@ -11,7 +11,9 @@ import { createTraceCursor, type TraceSnapshot } from "./traceCursor.ts";
 import { readTurnJobs, turnJobView, type TurnJob } from "./traceJobs.ts";
 import TraceTimingOverview from "./TraceTimingOverview.tsx";
 import { downloadFile } from "./assets.ts";
-import { conversationTraceArchive, MAX_ARCHIVE_BYTES, TraceExportError, type OmittedSource } from "./traceExport.ts";
+import {
+  conversationTraceArchive, MAX_ARCHIVE_BYTES, omittedSizeLabel, TraceExportError, type OmittedSource,
+} from "./traceExport.ts";
 import { maskSecrets } from "./secretText.ts";
 
 import "./assistant-trace.css";
@@ -354,7 +356,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
   function partialNotice(omitted: readonly OmittedSource[]): string {
     const shown = omitted.slice(0, 5).map((item) => t("trace.export.partialItem", {
       turn: item.turn, source: item.source,
-      size: (item.exact ? "" : "≥ ") + (item.bytes / 1048576 >= 10 ? Math.round(item.bytes / 1048576) : (item.bytes / 1048576).toFixed(1)) + " MiB",
+      size: omittedSizeLabel(item),
     }));
     return t("trace.export.partial", {
       count: omitted.length, limit: Math.round(MAX_ARCHIVE_BYTES / 1048576),
