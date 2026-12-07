@@ -185,9 +185,9 @@ function assertIdle(turns: ConversationTurn[]): void {
 }
 
 /**
- * Re-checks turn status, then reads every source as-is. Missing (404) logs and sources over the
- * remaining size budget appear in the manifest; any other failure, timeout or cancellation aborts
- * the whole export and no archive is returned. All turns are included, regardless of which UI panels are expanded.
+ * Re-checks turn status, then reads every source as-is. Missing (404) logs appear in the
+ * manifest; any other failure, timeout or cancellation aborts the whole export
+ * and no archive is returned. All turns are included, regardless of which UI panels are expanded.
  */
 export async function conversationTraceArchive(project: string, conversationId: string,
   options: TraceExportOptions = {}): Promise<TraceArchive> {
