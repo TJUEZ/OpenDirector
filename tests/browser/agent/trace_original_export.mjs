@@ -343,7 +343,6 @@ try {
     }
   }
 
-  // Blocked and refused exports: explicit message, no download, no partial ZIP.
   const indexRoute = /\/assistant\/conversations\/[^/]+\/trace$/;
   async function withStatus(page, state) {
     await page.route(indexRoute, async (route) => {
@@ -395,7 +394,6 @@ try {
 
       assert.equal(downloads.length, 0, "failures never produce a download");
 
-      // Over the 64 MiB total: the model source is left out and named, everything else is saved.
       const huge = Buffer.alloc(65 * 1024 * 1024, 0x61);
       const modelUrl = new RegExp(`/traces/${turns[0].id}/model$`);
       await page.route(modelUrl, (route) => route.fulfill({ status: 200, body: huge }));
