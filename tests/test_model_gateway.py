@@ -1,6 +1,8 @@
 """Exercise HTTP framing and interrupted model transport with real loopback clients."""
 import asyncio
+import base64
 from contextlib import asynccontextmanager
+import hashlib
 import json
 
 import httpx
@@ -87,6 +89,98 @@ def test_forwarding_is_incremental_and_terminates_after_upstream(tmp_path):
         assert end['event'] == 'model.completed'
         assert end['forwardedBytes'] == len(b'firstlast') + len('中文'.encode())
     asyncio.run(run())
+
+
+def _summary(raw: bytes, mime: str = 'image/png') -> str:
+    return f'[omitted inline media: mime={mime} bytes={len(raw)} sha256={hashlib.sha256(raw).hexdigest()}]'
+
+
+def test_trace_safe_payload_keeps_surrounding_text_and_never_raises():
+    from opendirector.agent.model_gateway import trace_safe_payload
+
+    raw = b'frame' * 100
+    uri = 'data:image/jpeg;base64,' + base64.b64encode(raw).decode()
+    payload = {'messages': [
+        {'role': 'user', 'content': 'Attached media from tool result:\n' + uri + '\nNow compare with frame f17.'},
+        {'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': uri}}]},
+        {'role': 'tool', 'content': 'two ' + uri + ' and ' + uri + '.'},
+        {'role': 'user', 'content': 'data:image/png;base64'},
+        {'role': 'user', 'content': 'truncated data:image/png;base64,AAAAA tail'},
+        {'role': 'user', 'content': 'data:;base64,AAAA'},
+    ], 'n': 3, 'flag': None}
+    original = json.dumps(payload)
+    traced = trace_safe_payload(payload)['messages']
+    assert json.dumps(payload) == original
+    assert traced[0]['content'] == 'Attached media from tool result:\n' + _summary(raw, 'image/jpeg') \
+        + '\nNow compare with frame f17.'
+    assert traced[1]['content'][0]['image_url']['url'] == _summary(raw, 'image/jpeg')
+    assert traced[2]['content'] == 'two ' + _summary(raw, 'image/jpeg') + ' and ' + _summary(raw, 'image/jpeg') + '.'
+    assert traced[3]['content'] == 'data:image/png;base64'
+    assert traced[4]['content'] == 'truncated ' + _summary(b'AAAAA') + ' tail'
+    assert traced[5]['content'] == _summary(bytes(3), 'application/octet-stream')
+
+
+def test_trace_summarises_inline_media_but_forwards_it_unchanged(tmp_path):
+    image = base64.b64encode(b'PNG-frame' * 1000).decode()
+    uri = f'data:image/png;base64,{image}'
+    malformed = 'data:image/png;base64,AAAAA'
+    sent = {}
+
+    def handler(upstream):
+        sent.update(json.loads(upstream.content))
+        return httpx.Response(200, headers={'content-type': 'text/event-stream'}, content=b'ok')
+
+    async def run():
+        async with gateway_server(tmp_path, handler) as (_, url):
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream('POST', url, headers={'Authorization': 'Bearer local-token'}, json={
+                    'messages': [
+                        {'role': 'user', 'content': [
+                            {'type': 'text', 'text': f'see {uri[:20]}'},
+                            {'type': 'image_url', 'image_url': {'url': uri}},
+                        ]},
+                        {'role': 'user', 'content': f'Attached media from tool result:\n{uri}\nthen text'},
+                        {'role': 'user', 'content': malformed},
+                    ],
+                }) as response:
+                    assert response.status_code == 200
+                    assert await response.aread() == b'ok'
+    asyncio.run(run())
+    assert sent['messages'][0]['content'][1]['image_url']['url'] == uri
+    assert sent['messages'][1]['content'].endswith('\nthen text') and uri in sent['messages'][1]['content']
+    assert sent['messages'][2]['content'] == malformed
+    raw = (tmp_path / 'model.jsonl').read_text()
+    assert image not in raw
+    traced = next(r for r in records(tmp_path) if r['event'] == 'model.request')['payload']['messages']
+    expected = _summary(b'PNG-frame' * 1000)
+    assert traced[0]['content'][1]['image_url']['url'] == expected
+    assert traced[0]['content'][0]['text'] == f'see {uri[:20]}'
+    assert traced[1]['content'] == f'Attached media from tool result:\n{expected}\nthen text'
+    assert traced[2]['content'] == _summary(b'AAAAA')
+    assert (tmp_path / 'model.jsonl').stat().st_size < 8000
+
+
+def test_trace_failure_never_fails_the_live_request(tmp_path, monkeypatch):
+    import opendirector.agent.model_gateway as module
+
+    def broken(_):
+        raise RuntimeError('summariser bug')
+
+    monkeypatch.setattr(module, 'trace_safe_payload', broken)
+    secret = 'data:image/png;base64,' + base64.b64encode(b'x' * 500).decode()
+
+    async def run():
+        async with gateway_server(tmp_path, lambda _: httpx.Response(
+                200, headers={'content-type': 'text/event-stream'}, content=b'ok')) as (_, url):
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream('POST', url, headers={'Authorization': 'Bearer local-token'},
+                                         json={'messages': [{'role': 'user', 'content': secret}]}) as response:
+                    assert response.status_code == 200
+                    assert await response.aread() == b'ok'
+    asyncio.run(run())
+    request_record = next(r for r in records(tmp_path) if r['event'] == 'model.request')
+    assert request_record['payload'] == {'omitted': 'request body could not be summarised for the trace'}
+    assert secret not in (tmp_path / 'model.jsonl').read_text()
 
 
 @pytest.mark.parametrize('failure', [httpx.ReadTimeout('private'), httpx.RemoteProtocolError('private')])

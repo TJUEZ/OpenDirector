@@ -11,7 +11,7 @@ import { createTraceCursor, type TraceSnapshot } from "./traceCursor.ts";
 import { readTurnJobs, turnJobView, type TurnJob } from "./traceJobs.ts";
 import TraceTimingOverview from "./TraceTimingOverview.tsx";
 import { downloadFile } from "./assets.ts";
-import { conversationTraceArchive, TraceExportError } from "./traceExport.ts";
+import { conversationTraceArchive, MAX_ARCHIVE_BYTES, TraceExportError, type OmittedSource } from "./traceExport.ts";
 import { maskSecrets } from "./secretText.ts";
 
 import "./assistant-trace.css";
@@ -331,6 +331,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
   const initial = initialTurn(turns, target);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const exportAbort = useRef<AbortController | null>(null);
   const running = turns.some((item) => item.status === "streaming");
   useEffect(() => () => exportAbort.current?.abort(), []);
@@ -350,15 +351,27 @@ function ConversationTrace({ project, conversationId, target, turns }: {
       default: return t("trace.export.error.read", params);
     }
   }
+  function partialNotice(omitted: readonly OmittedSource[]): string {
+    const shown = omitted.slice(0, 5).map((item) => t("trace.export.partialItem", {
+      turn: item.turn, source: item.source,
+      size: (item.exact ? "" : "≥ ") + (item.bytes / 1048576 >= 10 ? Math.round(item.bytes / 1048576) : (item.bytes / 1048576).toFixed(1)) + " MiB",
+    }));
+    return t("trace.export.partial", {
+      count: omitted.length, limit: Math.round(MAX_ARCHIVE_BYTES / 1048576),
+      sources: shown.join("; ") + (omitted.length > shown.length ? "…" : ""),
+    });
+  }
   async function exportArchive() {
     if (exporting || running || !window.confirm(t("trace.export.warning"))) return;
     const controller = new AbortController();
     exportAbort.current = controller;
     setExporting(true);
     setExportError(null);
+    setExportNotice(null);
     try {
       const archive = await conversationTraceArchive(project, conversationId, { signal: controller.signal });
       downloadFile(archive, "opendirector-trace-" + conversationId + ".zip");
+      if (archive.omitted.length > 0) setExportNotice(partialNotice(archive.omitted));
     } catch (error) {
       setExportError(exportMessage(error));
     } finally {
@@ -399,6 +412,7 @@ function ConversationTrace({ project, conversationId, target, turns }: {
         {exporting && <button type="button" onClick={() => exportAbort.current?.abort()}>{t("trace.export.cancel")}</button>}
         {running && !exporting && <span role="status">{t("trace.export.blockedRunning")}</span>}
         {exportError && <span role="alert">{exportError}</span>}
+        {exportNotice && !exportError && <span role="status">{exportNotice}</span>}
       </div>
       <TraceTimingOverview turns={turns} selected={selected} onSelect={reveal} />
       <nav className="cw-trace-turnnav" aria-label={t("trace.turns.nav")}>
