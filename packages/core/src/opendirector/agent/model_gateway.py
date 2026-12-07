@@ -1,9 +1,13 @@
 import asyncio
+import base64
+import binascii
 import codecs
 from contextlib import suppress
+import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 from pathlib import Path
 from time import monotonic, time
@@ -21,6 +25,37 @@ from opendirector.integrations.http_settings import (
 
 logger = logging.getLogger(__name__)
 MAX_JSON_USAGE_BYTES = 2 * 1024 * 1024
+
+
+# Standard-alphabet base64 only, with no whitespace: text that follows a URI must never be
+# mistaken for part of its body.
+_DATA_URI = re.compile(r"data:([A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+|);base64,([A-Za-z0-9+/]+={0,2})")
+
+
+def _media_summary(match: re.Match[str]) -> str:
+    mime, encoded = match.group(1) or "application/octet-stream", match.group(2)
+    try:
+        raw = base64.b64decode(encoded + "=" * (-len(encoded) % 4))
+    except (binascii.Error, ValueError):
+        # Malformed or truncated body: still bounded, and never an error on the live request.
+        raw = encoded.encode("ascii")
+    return f"[omitted inline media: mime={mime} bytes={len(raw)} sha256={hashlib.sha256(raw).hexdigest()}]"
+
+
+def trace_safe_payload(value: object) -> object:
+    """Copy a request body for the trace with inline base64 media summarised.
+
+    A chat request resends every earlier image, so tracing the full body grows
+    quadratically with the number of images read in a turn. The request actually
+    sent to the model is never modified; only the traced copy is.
+    """
+    if isinstance(value, str):
+        return _DATA_URI.sub(_media_summary, value) if "base64," in value else value
+    if isinstance(value, list):
+        return [trace_safe_payload(item) for item in value]
+    if isinstance(value, dict):
+        return {key: trace_safe_payload(item) for key, item in value.items()}
+    return value
 
 
 def _token_count(value: object) -> int | None:
@@ -165,6 +200,14 @@ class ModelGateway:
         for key in self._totals:
             self._totals[key] += usage.get(key, 0)
 
+    def _traced_payload(self, payload: object) -> object:
+        """A trace is diagnostic: failing to summarise must never fail the live request."""
+        try:
+            return trace_safe_payload(payload)
+        except Exception:
+            logger.exception("Cannot summarise model request for turn %s", self.turn_id)
+            return {"omitted": "request body could not be summarised for the trace"}
+
     def trace(self, event: str, request_id: str, **details: object) -> None:
         if self.trace_path is None:
             return
@@ -251,7 +294,7 @@ class ModelGateway:
                 url = self.config["url"].rstrip("/") + "/chat/completions"
                 request_id = secrets.token_hex(8)
                 self.request_count += 1
-                self.trace("model.request", request_id, payload=payload)
+                self.trace("model.request", request_id, payload=self._traced_payload(payload))
                 usage: dict[str, int] | None = None
                 response_status = 0
                 async with httpx.AsyncClient(
