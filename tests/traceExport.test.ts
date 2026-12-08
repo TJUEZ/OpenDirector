@@ -196,6 +196,25 @@ test("sources over the cumulative cap are omitted and cancelled, and later sourc
     { source: "codex", status: "omitted", reason: "exceeds-remaining-budget", bytes: 70 * MiB }]);
 });
 
+test("a stream that outgrows its declared length is omitted with the observed count as a lower bound", async () => {
+  const chunk = new Uint8Array(600);
+  let cancelled = 0;
+  const lying = () => new Response(new ReadableStream<Uint8Array>({
+    pull(controller) { controller.enqueue(chunk); }, cancel() { cancelled++; } }), { headers: { "content-length": "100" } });
+  const archive = await conversationTraceArchive("p", "c", {
+    maxArchiveBytes: 3000,
+    fetcher: api({ turns: [turn("a", 1, "codex")], logs: { "/a/codex": lying } }),
+  });
+  assert.equal(cancelled, 1);
+  assert.equal(archive.omitted.length, 1);
+  const [item] = archive.omitted;
+  assert.deepEqual([item!.turn, item!.source, item!.exact], [1, "codex", false]);
+  assert.ok(item!.bytes > 100, "the declared 100 is not reported as the size");
+  const [source] = manifestOf((await zipOf(archive)).entries).turns[0].sources;
+  assert.equal(source.bytes, undefined);
+  assert.equal(source.bytesAtLeast, item!.bytes);
+});
+
 test("omitted size labels never round a lower bound up", () => {
   const label = (bytes: number, exact: boolean) => omittedSizeLabel({ turn: 1, source: "model", bytes, exact });
   assert.equal(label(MiB * 2.56, true), "2.6 MiB");

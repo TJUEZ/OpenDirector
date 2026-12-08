@@ -111,7 +111,7 @@ async function readBytes(response: Response, limit: number, signal: AbortSignal,
       const { done, value } = await guard(reader.read(), signal);
       if (done) { finished = true; break; }
       size += value.byteLength;
-      if (size > limit) return { overflow: true, bytes: declared ?? size, exact: declared !== undefined };
+      if (size > limit) return { overflow: true, bytes: size, exact: false };
       chunks.push(value);
     }
     if (declared !== undefined && size !== declared) throw new TraceExportError("incomplete", { turn, source });
