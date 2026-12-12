@@ -2726,7 +2726,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           <span>{t(assistantLayout.dockPreview === "left" ? "assistant.panel.releaseDockLeft" : "assistant.panel.releaseDockRight")}</span>
         </div>
       )}
-      {ready && !welcomeOpen && (
+      {ready && (!welcomeOpen || readOnly) && (
         <AssistantPanel
           key={doc.id}
           documentId={doc.id}

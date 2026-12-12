@@ -237,6 +237,12 @@
       "note": "Requires a fresh isolated assistant fixture workspace."
     },
     {
+      "file": "canvas/welcome_draft_preview.mjs",
+      "previewSafe": true,
+      "lanes": ["gate"],
+      "note": "Bilingual existing draft preview, explicit takeover, saved-model selection, real draft PUT and persisted result; revision and runtime readiness are fixtures."
+    },
+    {
       "file": "canvas/first_run.mjs",
       "previewSafe": true,
       "lanes": [
