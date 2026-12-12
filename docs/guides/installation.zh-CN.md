@@ -126,4 +126,6 @@ Windows 示例使用 Python 3.12；如果安装了其他受支持版本，请将
 
 源码安装和 wheel 安装默认使用 `~/.opendirector/`。可通过 `OPENDIRECTOR_ROOT` 指定其他数据目录，例如已保存源码版工程的检出目录。应用资源仍从安装位置读取。
 
+抽帧默认使用软件解码。通过源码或 wheel 安装时，在 Apple Silicon Mac 上可以用 `OPENDIRECTOR_HWACCEL=auto` 启动 `opendirector serve` 来试用硬件解码；不设置或设为 `off` 即恢复软件解码。目前仅适用于只含一条视频流、格式为有限范围 8-bit 4:2:0（`yuv420p`）H.264 的素材，且要求 `PATH` 中的 FFmpeg 在 `ffmpeg -hwaccels` 里列出 `videotoolbox`；其他平台、格式和构建仍走软件解码。在已验证的样片（B 帧、变帧率、旋转元数据）中，抽出的帧与软件结果逐像素一致。VideoToolbox 不可用时，由 FFmpeg 自身回退，或在原时限内用软件重试一次，操作照常完成。服务日志会记录 FFmpeg 路径和版本、请求的解码器、实际确认的后端（`videotoolbox`、`software` 或 `unknown`）以及回退原因。
+
 更新源码后重新运行 `python -m pip install -e .`，再启动服务。修改 Python 源码即时生效；修改前端时使用 `opendirector dev`，或重新安装以构建供 `serve` 使用的产物。开发检查见[验证指南](../development/validation.md)。

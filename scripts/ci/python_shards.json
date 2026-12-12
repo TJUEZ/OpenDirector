@@ -40,6 +40,7 @@
       "tests/python/creation/test_creation_media_publication.py",
       "tests/python/timeline/test_creation_timeline_render.py",
       "tests/python/timeline/test_creation_timeline_text.py",
+      "tests/python/media_tools/test_hardware_decoding.py",
       "tests/python/media_tools/test_heif.py",
       "tests/python/motion/test_motion_document.py",
       "tests/python/motion/test_motion_generation.py",
