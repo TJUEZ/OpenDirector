@@ -259,6 +259,19 @@ ENGLISH_BY_CODE = {
     "missing_object": "The requested item no longer exists.",
     "not_found": "The requested item no longer exists.",
     "revision_conflict": "This item changed since it was loaded. Reload it and try again.",
+    "ask_mode_runtime_unsupported": "This Agent runtime does not support Ask mode. Choose a runtime that supports Ask mode.",
+    "task_conversation_changed": "Switch back to the conversation that owns this task before continuing.",
+    "task_waiting_input": "This task already has an unanswered question. Wait for the answer before continuing.",
+    "decision_answer_invalid": (
+        "Answer every required question and submit at most one answer per current question. "
+        "Choose from the available options or enter nonblank custom text."
+    ),
+    "decision_answer_conflict": "A different answer was already submitted for this question. Review the saved answer before continuing.",
+    "decision_version_invalidated": "This question is no longer valid. Check the current task status before continuing.",
+    "plan_revision_stale": "This turn or plan revision is no longer current. Check the current task status before continuing.",
+    "plan_confirmation_required": "Check the current plan status and complete any required confirmation before continuing.",
+    "plan_step_reexecution_required": "This revision may repeat a write. Confirm which executed steps to keep or run again before revising the plan.",
+    "continuation_status_unknown": "Verify the status of the previous operation before running a revised plan.",
     "preview_expired": "The preview expired. Generate it again.",
     "reference_invalid": "A reference is no longer valid. Select it again and retry.",
     "role_restricted": "This item does not allow that operation.",
