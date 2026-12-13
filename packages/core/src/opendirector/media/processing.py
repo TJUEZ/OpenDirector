@@ -138,43 +138,58 @@ def _run(arguments, *, timeout=900):
 HWACCEL_SETTING = 'OPENDIRECTOR_HWACCEL'
 VIDEOTOOLBOX_INPUTS = frozenset({('h264', 'yuv420p')})
 _HARDWARE_FAILURE = re.compile(r'videotoolbox|hwaccel|hardware accelerat|device creation|hw_?frames?|transfer(?:ring)? data', re.I)
-_DECODE_STATS = re.compile(r'\(video\):.*?(\d+) frames decoded; (\d+) decode errors')
+_DECODE_STATS = re.compile(r'^(?:\[[^\]\n]*\] )+\s*Input stream #\d+:\d+ \(video\): \d+ packets read \(\d+ bytes\); \d+ frames decoded; (\d+) decode errors;', re.M)
 _LEVEL = re.compile(r'\[(error|fatal)\] ')
+_GRAPH_INPUT = re.compile(r'^\[graph [^\]\n]* input from stream [^\]\n]*\] (?:\[verbose\] )?w:\d+ h:\d+ pixfmt:(\w+)', re.M)
+_DOWNLOADED_FORMATS = frozenset({'nv12', 'yuv420p'})
 
 
 def _hardware_decoding_requested() -> bool:
     return os.environ.get(HWACCEL_SETTING, '').strip().lower() == 'auto'
 
 
-@lru_cache(maxsize=4)
-def _ffmpeg_build(executable: str) -> tuple[str, frozenset[str]]:
-    version = _run([executable, '-hide_banner', '-version'], timeout=10).decode(errors='replace')
-    listed = _run([executable, '-hide_banner', '-hwaccels'], timeout=10).decode(errors='replace')
-    return (version.splitlines() or ['unknown'])[0], frozenset(listed.split(':', 1)[-1].split())
+_FFMPEG_BUILDS: dict[str, tuple[str, frozenset[str]]] = {}
+
+
+def _remaining(deadline: float, limit: float | None = None) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise ProjectError('本地媒体处理超时。', 504)
+    return left if limit is None else min(limit, left)
+
+
+def _ffmpeg_build(executable: str, deadline: float) -> tuple[str, frozenset[str]]:
+    if executable not in _FFMPEG_BUILDS:
+        version = _run([executable, '-hide_banner', '-version'], timeout=_remaining(deadline, 10)).decode(errors='replace')
+        listed = _run([executable, '-hide_banner', '-hwaccels'], timeout=_remaining(deadline, 10)).decode(errors='replace')
+        _FFMPEG_BUILDS[executable] = (version.splitlines() or ['unknown'])[0], frozenset(listed.split(':', 1)[-1].split())
+    return _FFMPEG_BUILDS[executable]
 
 
 def _apple_silicon() -> bool:
     return sys.platform == 'darwin' and platform.machine() == 'arm64'
 
 
-def _hardware_decoder(source: Path, executable: str | None) -> tuple[str | None, str, str]:
+def _hardware_decoder(source: Path, executable: str | None, deadline: float) -> tuple[str | None, str, str]:
     if not _apple_silicon():
         return None, 'platform', 'unknown'
     if executable is None:
         return None, 'ffmpeg-probe', 'unknown'
     try:
-        version, methods = _ffmpeg_build(executable)
+        version, methods = _ffmpeg_build(executable, deadline)
     except ProjectError:
         return None, 'ffmpeg-probe', 'unknown'
     if 'videotoolbox' not in methods:
         return None, 'ffmpeg-build', version
     try:
         value = json.loads(_run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries',
-                                 'stream=codec_name,pix_fmt:stream_disposition=attached_pic', '-of', 'json', str(source)], timeout=60))
+                                 'stream=codec_name,pix_fmt:stream_disposition=attached_pic:stream_side_data=side_data_type', '-of', 'json', str(source)],
+                                timeout=_remaining(deadline, 60)))
     except (ProjectError, ValueError):
         return None, 'probe', version
     pictures = [stream for stream in value.get('streams') or [] if not (stream.get('disposition') or {}).get('attached_pic')]
-    if len(pictures) != 1 or (pictures[0].get('codec_name'), pictures[0].get('pix_fmt')) not in VIDEOTOOLBOX_INPUTS:
+    if len(pictures) != 1 or (pictures[0].get('codec_name'), pictures[0].get('pix_fmt')) not in VIDEOTOOLBOX_INPUTS \
+            or pictures[0].get('side_data_list'):
         return None, 'input-format', version
     return 'videotoolbox', '', version
 
@@ -191,35 +206,36 @@ def _decoded(source: Path, folder: Path, arguments, *, timeout=900) -> None:
     if not _hardware_decoding_requested():
         _run(arguments(None, folder), timeout=timeout)
         return
+    deadline = time.monotonic() + timeout
     executable = shutil.which('ffmpeg')
-    decoder, reason, version = _hardware_decoder(source, executable)
+    decoder, reason, version = _hardware_decoder(source, executable, deadline)
     if decoder is None:
         logger.info('video decode: ffmpeg=%s (%s) requested=auto confirmed=software reason=%s', executable, version, reason)
-        _run(arguments(None, folder), timeout=timeout)
+        _run(arguments(None, folder), timeout=_remaining(deadline))
         return
-    deadline = time.monotonic() + timeout
     attempt = Path(tempfile.mkdtemp(prefix='.decode-attempt-', dir=folder))
     try:
-        completed = _process(arguments(decoder, attempt), timeout=timeout)
+        completed = _process(arguments(decoder, attempt), timeout=_remaining(deadline))
         log = completed.stderr.decode(errors='replace')
         errors = [_LEVEL.split(line)[-1] for line in log.splitlines() if _LEVEL.search(line)]
-        stats = _DECODE_STATS.search(log)
-        if completed.returncode == 0 and not (stats and int(stats.group(2))):
+        stats = _DECODE_STATS.findall(log)
+        formats = set(_GRAPH_INPUT.findall(log))
+        uniform = bool(formats) and formats <= _DOWNLOADED_FORMATS
+        if completed.returncode == 0 and uniform and (int(stats[-1]) == 0 if stats else not errors):
             for path in sorted(attempt.iterdir()):
                 path.replace(folder / path.name)
             confirmed = _hardware_outcome(decoder, log)
             logger.info('video decode: ffmpeg=%s (%s) requested=%s confirmed=%s%s', executable, version, decoder, confirmed,
                         ' reason=ffmpeg-fallback' if confirmed == 'software' else '')
             return
-        named = [line.replace(str(attempt), '').replace(str(source), '') for line in errors]
+        errors = [line.replace(str(attempt), str(folder)) for line in errors]
+        named = [line.replace(str(folder), '').replace(str(source), '') for line in errors]
         if completed.returncode != 0 and not any(_HARDWARE_FAILURE.search(line) for line in named):
             raise _failed(errors[-1] if errors else '')
-        reason = 'decode-errors' if completed.returncode == 0 else 'hardware-failure'
+        reason = 'hardware-failure' if completed.returncode else 'decode-errors' if uniform else 'input-format'
     finally:
         shutil.rmtree(attempt, ignore_errors=True)
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise ProjectError('本地媒体处理超时。', 504)
+    remaining = _remaining(deadline)
     logger.warning('video decode: ffmpeg=%s (%s) requested=%s confirmed=software reason=%s', executable, version, decoder, reason)
     _run(arguments(None, folder), timeout=remaining)
 
