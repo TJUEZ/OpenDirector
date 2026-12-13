@@ -72,10 +72,10 @@ def fake(monkeypatch):
         monkeypatch.setattr(media, '_apple_silicon', lambda: host)
         return ffmpeg
     media._FFMPEG_BUILDS.clear()
-    media._frame_sync_option.cache_clear()
+    media._FRAME_SYNC.clear()
     yield install
     media._FFMPEG_BUILDS.clear()
-    media._frame_sync_option.cache_clear()
+    media._FRAME_SYNC.clear()
 
 
 def hardware(ffmpeg):
@@ -233,6 +233,29 @@ def test_probes_that_exhaust_the_deadline_time_out_without_decoding(fake, tmp_pa
         media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
     assert error.value.status == 504 and ffmpeg.decodes == []
 
+
+
+def test_a_cold_frame_sync_probe_spends_the_same_deadline(fake, tmp_path, monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+    ffmpeg = fake()
+    spent, limits = {'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0, '-h': 5.0}, []
+    def slow(arguments, **options):
+        step = next(key for key in (*spent, None) if key is None or key in arguments)
+        if step is not None:
+            limits.append(options['timeout'])
+            now[0] += spent[step]
+            if spent[step] >= options['timeout']:
+                raise subprocess.TimeoutExpired(arguments, options['timeout'])
+        return ffmpeg(arguments, **options)
+    monkeypatch.setattr(media.subprocess, 'run', slow)
+    folder = tmp_path / 'frames'
+    folder.mkdir()
+    with pytest.raises(ProjectError) as error:
+        media._decoded(tmp_path / 'in.mp4', folder, lambda decoder, out: ['ffmpeg', media._frame_sync_option(), str(out / '%05d.png')],
+                       timeout=20)
+    assert error.value.status == 504
+    assert limits == [10, 10, 2, 1] and ffmpeg.decodes == [] and list(folder.iterdir()) == []
 
 @pytest.mark.parametrize('setting, options, host', [
     (None, {}, True),

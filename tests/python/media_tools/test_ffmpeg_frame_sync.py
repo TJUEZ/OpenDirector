@@ -26,24 +26,24 @@ def test_frame_sync_uses_supported_option_and_caches_success(monkeypatch, help_t
         calls.append(arguments)
         assert timeout == 10
         return help_text
-    processing._frame_sync_option.cache_clear()
+    processing._FRAME_SYNC.clear()
     monkeypatch.setattr(processing, '_run', help_output)
     try:
         assert processing._frame_sync_option() == expected
         assert processing._frame_sync_option() == expected
         assert calls == [['ffmpeg', '-hide_banner', '-h', 'full']]
     finally:
-        processing._frame_sync_option.cache_clear()
+        processing._FRAME_SYNC.clear()
 
 
 def test_missing_sync_capability_does_not_assume_legacy_support(monkeypatch):
-    processing._frame_sync_option.cache_clear()
+    processing._FRAME_SYNC.clear()
     monkeypatch.setattr(processing, '_run', lambda *args, **kwargs: b'-r rate set frame rate\n')
     try:
         with pytest.raises(ProjectError, match='不支持保留视频帧时序'):
             processing._frame_sync_option()
     finally:
-        processing._frame_sync_option.cache_clear()
+        processing._FRAME_SYNC.clear()
 
 
 def test_picture_preserves_variable_frame_timestamps_with_real_ffmpeg(tmp_path):

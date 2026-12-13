@@ -13,7 +13,6 @@ import sys
 import tempfile
 import time
 from fractions import Fraction
-from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageFilter, ImageOps
@@ -209,6 +208,7 @@ def _decoded(source: Path, folder: Path, arguments, *, timeout=900) -> None:
     deadline = time.monotonic() + timeout
     executable = shutil.which('ffmpeg')
     decoder, reason, version = _hardware_decoder(source, executable, deadline)
+    _frame_sync_option(deadline)
     if decoder is None:
         logger.info('video decode: ffmpeg=%s (%s) requested=auto confirmed=software reason=%s', executable, version, reason)
         _run(arguments(None, folder), timeout=_remaining(deadline))
@@ -358,16 +358,21 @@ def conform(source: Path, out: Path, *, width: int, height: int, fps: float, sta
     return out
 
 
-@lru_cache(maxsize=1)
-def _frame_sync_option() -> str:
+_FRAME_SYNC: list[str] = []
+
+
+def _frame_sync_option(deadline: float | None = None) -> str:
     """Probe once per server process: FFmpeg 9 removed vsync; 4 lacks fps_mode."""
-    help_text = _run(['ffmpeg', '-hide_banner', '-h', 'full'], timeout=10).decode(errors='replace')
-    options = {line.split()[0].split('[', 1)[0].split(':', 1)[0]
-               for line in help_text.splitlines() if line.startswith('-')}
-    for option in ('-fps_mode', '-vsync'):
-        if option in options:
-            return option
-    raise ProjectError('当前 ffmpeg 不支持保留视频帧时序，请安装完整版本并重启应用。', 503)
+    if not _FRAME_SYNC:
+        timeout = 10 if deadline is None else _remaining(deadline, 10)
+        help_text = _run(['ffmpeg', '-hide_banner', '-h', 'full'], timeout=timeout).decode(errors='replace')
+        options = {line.split()[0].split('[', 1)[0].split(':', 1)[0]
+                   for line in help_text.splitlines() if line.startswith('-')}
+        option = next((option for option in ('-fps_mode', '-vsync') if option in options), None)
+        if option is None:
+            raise ProjectError('当前 ffmpeg 不支持保留视频帧时序，请安装完整版本并重启应用。', 503)
+        _FRAME_SYNC.append(option)
+    return _FRAME_SYNC[0]
 
 
 def picture(source: Path, out: Path, *, width: int, height: int) -> Path:
