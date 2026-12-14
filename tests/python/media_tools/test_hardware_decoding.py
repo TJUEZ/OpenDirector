@@ -33,9 +33,11 @@ class FakeFFmpeg:
     def __init__(self, *outcomes, codec=('h264', 'yuv420p'), methods='videotoolbox', streams=None, probe_fails=0):
         self.outcomes, self.methods, self.probe_fails = list(outcomes), methods, probe_fails
         self.streams = streams if streams is not None else [{'codec_name': codec[0], 'pix_fmt': codec[1], 'disposition': {'attached_pic': 0}}]
-        self.decodes, self.timeouts = [], []
+        self.decodes, self.timeouts, self.probes = [], [], []
 
     def __call__(self, arguments, *, capture_output, timeout):
+        if arguments[0] == 'ffprobe' or {'-version', '-hwaccels'} & set(arguments):
+            self.probes.append(arguments)
         if arguments[0] == 'ffprobe':
             return self.done(json.dumps({'streams': self.streams}))
         if '-version' in arguments and self.probe_fails:
@@ -66,7 +68,7 @@ class FakeFFmpeg:
 def fake(monkeypatch):
     def install(*outcomes, host=True, **options):
         ffmpeg = FakeFFmpeg(*outcomes, **options)
-        monkeypatch.setenv(media.HWACCEL_SETTING, 'auto')
+        monkeypatch.delenv(media.HWACCEL_SETTING, raising=False)
         monkeypatch.setattr(media.subprocess, 'run', ffmpeg)
         monkeypatch.setattr(media.shutil, 'which', lambda name: f'/fake/{name}')
         monkeypatch.setattr(media, '_apple_silicon', lambda: host)
@@ -257,9 +259,29 @@ def test_a_cold_frame_sync_probe_spends_the_same_deadline(fake, tmp_path, monkey
     assert error.value.status == 504
     assert limits == [10, 10, 2, 1] and ffmpeg.decodes == [] and list(folder.iterdir()) == []
 
+@pytest.mark.parametrize('setting', [None, 'auto', ' AUTO '])
+def test_hardware_decoding_is_tried_when_the_setting_is_unset_or_auto(fake, tmp_path, monkeypatch, caplog, setting):
+    ffmpeg = fake((0, 3, CONFIRMED + stats()))
+    if setting is not None:
+        monkeypatch.setenv(media.HWACCEL_SETTING, setting)
+    with caplog.at_level(logging.INFO, logger=media.__name__):
+        media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+    assert hardware(ffmpeg) == [True]
+    assert 'requested=videotoolbox confirmed=videotoolbox' in caplog.text
+
+
+@pytest.mark.parametrize('setting', ['off', 'OFF', ' off ', '', 'on'])
+def test_other_settings_keep_software_without_probing(fake, tmp_path, monkeypatch, caplog, setting):
+    ffmpeg = fake()
+    monkeypatch.setenv(media.HWACCEL_SETTING, setting)
+    with caplog.at_level(logging.INFO, logger=media.__name__):
+        media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+    assert hardware(ffmpeg) == [False] and ffmpeg.probes == []
+    assert 'video decode:' not in caplog.text
+
+
 @pytest.mark.parametrize('setting, options, host', [
-    (None, {}, True),
-    ('off', {}, True),
+    (None, {}, False),
     ('auto', {}, False),
     ('auto', {'methods': ''}, True),
     ('auto', {'codec': ('hevc', 'yuv420p')}, True),
@@ -273,7 +295,7 @@ def test_a_cold_frame_sync_probe_spends_the_same_deadline(fake, tmp_path, monkey
 def test_unverified_combinations_keep_the_original_software_command(fake, tmp_path, monkeypatch, setting, options, host):
     ffmpeg = fake(host=host, **options)
     if setting is None:
-        monkeypatch.delenv(media.HWACCEL_SETTING)
+        monkeypatch.delenv(media.HWACCEL_SETTING, raising=False)
     else:
         monkeypatch.setenv(media.HWACCEL_SETTING, setting)
     media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
@@ -324,7 +346,7 @@ def test_videotoolbox_frames_match_software_order_count_orientation_and_colour(t
     for name, source in samples(tmp_path).items():
         monkeypatch.setenv(media.HWACCEL_SETTING, 'off')
         software = media.frames_of(source, tmp_path / f'{name}-software', gray=gray)
-        monkeypatch.setenv(media.HWACCEL_SETTING, 'auto')
+        monkeypatch.delenv(media.HWACCEL_SETTING, raising=False)
         caplog.clear()
         with caplog.at_level(logging.INFO, logger=media.__name__):
             hardware_frames = media.frames_of(source, tmp_path / f'{name}-hardware', gray=gray)

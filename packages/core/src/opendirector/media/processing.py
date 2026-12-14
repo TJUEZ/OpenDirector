@@ -144,7 +144,7 @@ _DOWNLOADED_FORMATS = frozenset({'nv12', 'yuv420p'})
 
 
 def _hardware_decoding_requested() -> bool:
-    return os.environ.get(HWACCEL_SETTING, '').strip().lower() == 'auto'
+    return os.environ.get(HWACCEL_SETTING, 'auto').strip().lower() == 'auto'
 
 
 _FFMPEG_BUILDS: dict[str, tuple[str, frozenset[str]]] = {}
