@@ -1,0 +1,39 @@
+
+> opendirector@0.1.8 build
+> tsc --noEmit && vite build
+
+vite v6.4.4 building for production...
+transforming...
+✓ 1070 modules transformed.
+rendering chunks...
+computing gzip size...
+../../dist/assets/motion-templates/LICENSE                   1.08 kB
+../../dist/index.html                                        1.93 kB │ gzip:   0.89 kB
+../../dist/assets/moss-CvzmHDze.svg                          4.18 kB │ gzip:   2.03 kB
+../../dist/assets/jiuwenswarm-CLYP6aTi.svg                   6.81 kB │ gzip:   2.98 kB
+../../dist/assets/internlm-DDR49CDA.svg                      8.01 kB │ gzip:   3.73 kB
+../../dist/assets/canvas-en-US-BfXRv5Dk.webp               152.97 kB
+../../dist/assets/canvas-zh-CN-CRMsmBME.webp               153.55 kB
+../../dist/assets/motion-templates/three.min.js            743.28 kB
+../../dist/assets/open_director_logo-VLFVt7VI.png          815.38 kB
+../../dist/assets/open_director_logo_anim-CvdEwcN7.gif   1,590.06 kB
+../../dist/assets/DirectorStage-w6RYoqyL.css                 4.02 kB │ gzip:   1.23 kB
+../../dist/assets/index-Bo7AgbAK.css                         8.04 kB │ gzip:   2.27 kB
+../../dist/assets/mermaid-GHXKKRXX-DIf-AJRG.css            439.15 kB │ gzip:  79.47 kB
+../../dist/assets/__vite-browser-external-ke9ZaMpT.js        0.13 kB │ gzip:   0.14 kB
+../../dist/assets/highlighted-body-OFNGDK62-CkrjF6qT.js      0.48 kB │ gzip:   0.34 kB
+../../dist/assets/mp4Export-BquCqi1W.js                      2.31 kB │ gzip:   1.16 kB
+../../dist/assets/timelineRender-KS8TvEZY.js                 4.33 kB │ gzip:   1.94 kB
+../../dist/assets/custom-coder-OfRxdyEd.js                 160.56 kB │ gzip:  43.83 kB
+../../dist/assets/index-Cf_Nw5CH.js                        250.78 kB │ gzip:  62.12 kB
+../../dist/assets/id3-L12M2Vd5.js                          348.68 kB │ gzip:  90.16 kB
+../../dist/assets/DirectorStage-BFscy9ZI.js                575.28 kB │ gzip: 144.23 kB
+../../dist/assets/mediabunny-aac-encoder-C72PkSiN.js       992.43 kB │ gzip: 261.19 kB
+../../dist/assets/index-Do99v63s.js                      1,134.15 kB │ gzip: 328.79 kB
+../../dist/assets/mermaid-GHXKKRXX-99R-44fE.js           2,099.35 kB │ gzip: 630.61 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 5.62s

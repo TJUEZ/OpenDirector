@@ -1,0 +1,5 @@
+
+> opendirector@0.1.8 check:browser-manifest
+> node scripts/check-browser-manifest.mjs
+
+Browser manifest OK: 127 entries, gate=47 extended=51 extendedFixture=10 extendedHttpFixture=2 production=22 perf=2 manual=6 helper=10
