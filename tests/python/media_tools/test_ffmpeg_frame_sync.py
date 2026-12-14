@@ -3,6 +3,7 @@
 test_tool_tasks exercises actual frame-preserving depth preparation with the
 installed FFmpeg; these fixtures cover both CLI help formats and old releases.
 """
+import io
 import json
 import subprocess
 
@@ -60,6 +61,22 @@ def test_picture_preserves_variable_frame_timestamps_with_real_ffmpeg(tmp_path):
         assert (stream['width'], stream['height']) == size
         times = [float(frame['best_effort_timestamp_time']) for frame in info['frames']]
         assert times == pytest.approx([0, 0.1, 0.4, 0.8], abs=0.0001)
+
+
+def test_exact_frame_extraction_keeps_ordinals_of_variable_rate_video_with_real_ffmpeg(tmp_path):
+    from PIL import Image
+
+    source = tmp_path / 'source.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=64x36:rate=10:duration=1',
+                    '-vf', "select='eq(n,0)+eq(n,1)+eq(n,4)+eq(n,8)'", processing._frame_sync_option(),
+                    'passthrough', '-c:v', 'libx264', '-bf', '2', str(source)], check=True, capture_output=True)
+    decoded = processing.frames_of(source, tmp_path / 'all')
+    assert len(decoded) == 4
+    pixels = lambda image: Image.open(image).convert('RGB').tobytes()
+    frames = processing.extract_video_frames(source.read_bytes(), (3, 0, 3))
+    assert [pixels(io.BytesIO(frame)) for frame in frames] == [pixels(decoded[index]) for index in (3, 0, 3)]
+    with pytest.raises(ProjectError, match='导帧超出源视频帧范围'):
+        processing.extract_video_frames(source.read_bytes(), (0, 4))
 
 
 @pytest.mark.parametrize('background', ['black', 'transparent'])
