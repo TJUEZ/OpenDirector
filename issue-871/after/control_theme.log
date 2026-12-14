@@ -1,0 +1,18 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+page.evaluate: ApiError: 视频和音频需要 FFmpeg：请安装并确保 ffprobe 在 PATH 中，然后重启服务。
+    at responseError (http://127.0.0.1:5191/src/backend/api.ts:62:10)
+    at async requestNow (http://127.0.0.1:5191/src/backend/api.ts:98:19)
+    at async CreationClient.importBlob (http://127.0.0.1:5191/src/backend/creationClient.ts:580:7)
+    at async CreationProjection.importResource (http://127.0.0.1:5191/src/backend/creationProjection.ts:174:22)
+    at async CreationProjection.prepare (http://127.0.0.1:5191/src/backend/creationProjection.ts:1260:67)
+    at async CreationProjection.save (http://127.0.0.1:5191/src/backend/creationProjection.ts:1765:38)
+    at async saveWorkspaceDocument (http://127.0.0.1:5191/src/backend/workspace.ts:78:22)
+    at async populateWorkspaceProject (http://127.0.0.1:5191/src/backend/workspace.ts:96:3)
+    at async eval (eval at evaluate (:234:30), <anonymous>:108:19)
+    at async <anonymous>:260:30
+    at /private/tmp/odw/871/tests/browser/canvas/control_theme.mjs:64:30
+
+Node.js v24.24.0

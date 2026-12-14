@@ -1,0 +1,19 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: canvases import stayed disabled: 正在读取素材。
+
+false !== true
+
+    at searchAndImport (file:///private/tmp/odw/871/tests/browser/assets/library_search_import.mjs:238:16)
+    at async file:///private/tmp/odw/871/tests/browser/assets/library_search_import.mjs:246:7 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.24.0
