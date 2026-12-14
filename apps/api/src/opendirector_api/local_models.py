@@ -3,8 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
-from opendirector.application.providers.local_engines import ActionName, LocalAction, LocalEngines
+from opendirector.application.providers.local_engines import DeploymentControl, LocalAction, LocalEngines
 from opendirector.application.providers.local_models import LocalModels
+from opendirector.domain.providers.local_catalog import ActionName
 from opendirector.domain.providers.local_models import CachedWeight, local_error
 
 
@@ -16,6 +17,7 @@ class ActionInput(BaseModel):
     acceptLicense: StrictBool = False
     models: StrictBool = False
     framework: StrictBool = False
+    accelerated: StrictBool | None = None
 
 
 class WeightRemoval(BaseModel):
@@ -43,6 +45,14 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
             raise local_error('local_weights_changed', 422)
         await service.remove_weights(value.modelId, value.revision)
 
+    @router.get('/inventory')
+    async def inventory() -> dict[str, object]:
+        return await engines.inventory()
+
+    @router.post('/control')
+    async def control(value: DeploymentControl) -> dict[str, object]:
+        return await engines.control(value)
+
     @router.get('/catalog')
     async def catalog() -> dict[str, object]:
         return engines.library()
@@ -55,7 +65,7 @@ def local_model_routes(service: LocalModels, engines: LocalEngines) -> APIRouter
     async def execute(recipe_id: str, value: ActionInput) -> dict[str, object]:
         return await engines.execute(recipe_id, LocalAction(
             action=value.action, deployment_id=value.deploymentId, capabilities=tuple(value.capabilities),
-            accept_license=value.acceptLicense, models=value.models, framework=value.framework))
+            accept_license=value.acceptLicense, models=value.models, framework=value.framework, accelerated=value.accelerated))
 
     @router.get('')
     async def status(library: bool = False) -> dict[str, object]:

@@ -23,6 +23,13 @@
     {
       "id": "moss-image-sft",
       "name": "MOSS-Image-SFT",
+      "optionalAdapter": {
+        "id": "lvladikov-4step-r64",
+        "file": "moss_sft_4step_rank_64_lora.safetensors",
+        "bytes": 594633632,
+        "sha256": "ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767",
+        "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
+      },
       "modelId": "OpenMOSS-Team/MOSS-Image-SFT",
       "kind": "image",
       "operation": "image",
@@ -42,6 +49,13 @@
     {
       "id": "moss-image-base",
       "name": "MOSS-Image-Base",
+      "optionalAdapter": {
+        "id": "lvladikov-base-4step-r64",
+        "file": "moss_base_4step_rank_64_lora.safetensors",
+        "bytes": 594633632,
+        "sha256": "db014c27ca4fe0d63c7bed56d3dcd69a91bae07d83aeb34f5286483272502fe4",
+        "sampling": {"num_inference_steps": 4, "guidance_scale": 1.0, "flow_shift": 5.0}
+      },
       "modelId": "OpenMOSS-Team/MOSS-Image-Base",
       "kind": "image",
       "operation": "image",
@@ -102,7 +116,29 @@
         "--enforce-eager",
         "--max-num-seqs",
         "1",
+        "--max-model-len",
+        "16384",
+        "--kv-cache-memory-bytes",
+        "2147483648",
+        "--no-async-scheduling",
+        "--no-enable-prefix-caching",
         "--trust-remote-code"
+      ]
+    },
+    {
+      "id": "qwen3-asr-0.6b",
+      "name": "Qwen3-ASR-0.6B",
+      "modelId": "Qwen/Qwen3-ASR-0.6B",
+      "kind": "audio",
+      "operation": "asr",
+      "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "downloadBytes": 1880619678,
+      "experimental": true,
+      "referenceAudio": false,
+      "args": [
+        "--enforce-eager",
+        "--max-num-seqs",
+        "1"
       ]
     }
   ]

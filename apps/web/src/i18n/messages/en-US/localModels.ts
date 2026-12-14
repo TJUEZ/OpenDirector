@@ -1,4 +1,10 @@
 export const localModels = {
+  "localModels.filterLora": "Supports LoRA acceleration",
+  "localModels.lora": "Turbo LoRA",
+  "localModels.fourSteps": "4 steps",
+  "localModels.standardSteps": "50 steps",
+  "localModels.loraMissing": "LoRA weights missing",
+  "localModels.loraHint": "Use 4 steps when enabled, or 50 steps when disabled. Stop the model before switching.",
   "localModels.copyPath": "Copy path",
   "localModels.copied": "Copied",
   "localModels.supported": "Supported on this host",
@@ -26,8 +32,11 @@ export const localModels = {
   "localModels.phase.registeringModel":
     "Adding the model to the selection list",
   "localModels.transcribeTitle": "Transcribe speech",
+  "localModels.noTranscription": "No transcription model is available. Start a local model or connect a service.",
+  "localModels.transcriptionSettings": "Model settings",
+  "localModels.chooseTranscription": "Choose an available model",
   "localModels.transcribeDescription":
-    "Transcribe audio or video to text and save timestamps and speaker information separately.",
+    "Transcribe audio or video to text. MOSS-Transcribe-Diarize also saves timestamps and speaker labels.",
   "localModels.transcribing": "Transcribing speech",
   "localModels.dependency": "Required model",
   "localModels.deployments": "Deployments",
@@ -74,7 +83,7 @@ export const localModels = {
   "localModels.all": "All",
   "localModels.operation.image": "Image generation",
   "localModels.operation.tts": "Speech synthesis",
-  "localModels.operation.asr": "Speech recognition and diarization",
+  "localModels.operation.asr": "Speech recognition",
   "localModels.experimental": "Experimental",
   "localModels.notInstalled": "Not deployed",
   "localModels.state.preparing": "Preparing inference environment",

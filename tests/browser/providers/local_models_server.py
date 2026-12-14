@@ -6,12 +6,13 @@ import tempfile
 import sys
 
 import uvicorn
+from fastapi import File, Form
 from opendirector import local_hardware
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.infrastructure.local_projects import LocalProjects
 from opendirector_api.main import create_app
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'python' / 'providers'))
-from test_local_models import FakeBackend
+from test_local_models import FakeBackend, FixtureEngine
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -21,16 +22,54 @@ root = Path(tempfile.mkdtemp(prefix='opendirector-local-models-'))
 os.environ['OPENDIRECTOR_LOCAL_H3_ROOT'] = str(root / 'h3')
 backend = FakeBackend(root)
 backend.cache = root / 'hub'
+backend.gateway_url = f'http://127.0.0.1:{args.port}/fixture'
+adapters = {}
 for model in load_catalog()['models']:
     if model['id'] in ('moss-tts-nano', 'moss-image-sft'):
         snapshot = backend.cache / ('models--' + model['modelId'].replace('/', '--')) / 'snapshots' / model['revision']
         snapshot.mkdir(parents=True)
         (snapshot / 'weights').write_bytes(b'fixture')
+    if model.get('optionalAdapter'):
+        adapter = model['optionalAdapter']
+        path = backend.root / 'adapters' / model['id'] / adapter['file']
+        adapters[model['id']] = (path, adapter['bytes'])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('wb') as file:
+            file.truncate(adapter['bytes'])
 app = create_app(LocalProjects(root), local_inference_backend=backend)
+original_engines = app.state.local_engines.engines
+
+
+@app.post('/fixture/{deployment_id}/v1/audio/transcriptions')
+def transcribe(deployment_id: str, model: str = Form(), response_format: str = Form(), file: bytes = File()):
+    deployment = app.state.local_models.record(deployment_id)
+    assert deployment['state'] == 'ready' and deployment['recipeId'] == 'qwen3-asr-0.6b'
+    assert model == 'Qwen/Qwen3-ASR-0.6B' and response_format == 'json' and file.startswith(b'RIFF')
+    return {'text': 'Welcome to OpenDirector.'}
+
+
+@app.post('/api/local-model-test/adapter/{installed}')
+async def adapter_file(installed: bool):
+    path, size = adapters['moss-image-sft']
+    if installed:
+        with path.open('wb') as file:
+            file.truncate(size)
+    else:
+        path.unlink(missing_ok=True)
+    return {'installed': installed}
+
+
+@app.post('/api/local-model-test/extra')
+async def extra() -> dict[str, bool]:
+    registry = app.state.local_engines
+    _, recipe = registry.resolve('moss-image-base')
+    registry.engines = (*original_engines, FixtureEngine(recipe))
+    return {'ok': True}
 
 
 @app.post('/api/local-model-test/windows')
-async def windows():
+async def windows() -> dict[str, str]:
+    app.state.local_engines.engines = original_engines
     app.state.local_models.device.update(platform='Windows', arch='AMD64', supported=False)
     local_hardware.host = lambda: local_hardware.Host(system='Windows', arch='AMD64', memory_bytes=64 << 30)
     card = local_hardware.NvidiaGpu(uuid='GPU-A', name='NVIDIA RTX 4090', vram_mb=24576, driver='590.2')
@@ -40,6 +79,7 @@ async def windows():
 
 @app.post('/api/local-model-test/linux')
 async def linux() -> dict[str, str]:
+    app.state.local_engines.engines = original_engines
     app.state.local_models.device.update(platform='Linux', arch='x86_64', supported=False)
     return {'platform': 'Linux'}
 

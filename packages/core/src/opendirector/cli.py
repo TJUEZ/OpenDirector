@@ -1075,10 +1075,10 @@ def timeline_import(ctx: typer.Context, file: Path, operation_id: Annotated[UUID
     if value['status'] != 'applied': raise typer.Exit(1)
 
 
-@group("audio").command("transcribe", help="Transcribe one audio or video asset into text and timestamped speaker segments. Query the returned task ID.")
+@group("audio").command("transcribe", help="Transcribe one audio or video asset into text. Speaker segments depend on the model. Query the returned task ID.")
 def audio_transcribe(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option()],
                      operation_id: Annotated[UUID, typer.Option()],
-                     model: Annotated[UUID | None, typer.Option(help='Speech recognition model configuration ID; uses the first matching model when omitted.')] = None):
+                     model: Annotated[UUID | None, typer.Option(help='Speech recognition model configuration ID; prefers a ready model when omitted.')] = None):
     client = ctx.obj
     client.command = ctx.command_path
     if client.live:
@@ -1092,7 +1092,7 @@ def audio_transcribe(ctx: typer.Context, asset_id: Annotated[UUID, typer.Option(
     emit(value)
 
 
-@group("audio").command("transcription-task", help="Query a transcription task, request cancellation or publish its text and segment outputs.")
+@group("audio").command("transcription-task", help="Query a transcription task, request cancellation or publish its outputs.")
 def transcription_task(ctx: typer.Context, task_id: Annotated[UUID, typer.Argument()],
                        action: Annotated[Literal['get', 'cancel', 'publish'], typer.Option()] = 'get'):
     tool_task_command(ctx, 'transcription_task', 'audio-transcribe', 'Select a transcription task.', task_id, action)
@@ -1608,6 +1608,23 @@ def select_model(models, selector):
         raise ProjectError("Multiple model configurations match. Select a configuration UUID. Candidates: " +
                            json.dumps(candidates, ensure_ascii=False))
     return matches[0]
+
+
+@group('model').command('local', help='List local deployments or start and stop an installed model.')
+def model_local(ctx: typer.Context, action: Literal['list', 'start', 'stop'] = 'list',
+                recipe: str | None = None, deployment: str | None = None) -> None:
+    client = ctx.obj
+    client.command = ctx.command_path
+    if action == 'list':
+        if recipe or deployment:
+            raise typer.BadParameter('Use --recipe and --deployment with start or stop.')
+        emit(client.call('local_models', {}) if client.live else client.request('GET', '/api/local-models/inventory'))
+        return
+    if not recipe or not deployment:
+        raise typer.BadParameter('Select --recipe and --deployment from model local.')
+    arguments = {'action': action, 'recipeId': recipe, 'deploymentId': deployment}
+    emit(client.call('local_model_control', arguments) if client.live else
+         client.request('POST', '/api/local-models/control', json=arguments))
 
 
 @group('model').command('availability', help='Read model operation availability; optionally refresh declarations without running models.')

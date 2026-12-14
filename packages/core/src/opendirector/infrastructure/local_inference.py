@@ -57,7 +57,8 @@ def _atomic_json(path, value):
 
 
 class InferenceProcess:
-    def __init__(self, process, child_pid, log, url, token):
+    def __init__(self, process, child_pid, log, url, token, *, image_adapter=None):
+        self.image_adapter = image_adapter
         self.process, self.child_pid, self.log = process, child_pid, log
         self.url, self.token = url, token
 
@@ -274,6 +275,13 @@ class LocalInferenceBackend:
             raise local_error('local_model_download')
         return result['snapshot'], result['revision']
 
+    def acceleration(self, recipe_id: str, filename: str, size: int) -> str:
+        path = self.root / 'adapters' / recipe_id / filename
+        try:
+            return 'available' if path.is_file() and path.stat().st_size == size else 'missing'
+        except OSError:
+            return 'missing'
+
     async def launch(self, recipe, snapshot):
         token = secrets.token_hex(32)
         snapshot = Path(snapshot)
@@ -299,7 +307,25 @@ class LocalInferenceBackend:
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1', 0))
             port = reservation.getsockname()[1]
-        arguments = [str(self.python), '-I', '-B', '-m', 'vllm_omni.entrypoints.cli.main', 'serve', str(snapshot),
+        image_adapter = None
+        entrypoint = ['-m', 'vllm_omni.entrypoints.cli.main']
+        if recipe['id'] == 'qwen3-asr-0.6b':
+            env.update(VLLM_METAL_BACKEND='mlx', VLLM_USE_HW_AGNOSTIC='0')
+            entrypoint = ['-m', 'vllm.entrypoints.cli.main']
+        elif recipe['id'] == 'moss-transcribe-diarize':
+            entrypoint = [str(WORKER.parent / 'local_asr' / 'serve.py')]
+        elif 'optionalAdapter' in recipe and recipe.get('accelerated', True):
+            adapter = recipe['optionalAdapter']
+            path = self.root / 'adapters' / recipe['id'] / adapter['file']
+            if recipe.get('accelerated') or path.exists() or path.is_symlink():
+                if not path.is_file() or path.stat().st_size != adapter['bytes']:
+                    with (self.root / 'logs' / (recipe['id'] + '.log')).open('a') as log:
+                        log.write(f"Invalid adapter file: {adapter['file']}\n")
+                    raise local_error('local_model_start')
+                entrypoint = [str(WORKER.parent / 'local_moss_image' / 'serve.py'),
+                              str(path.absolute()), adapter['sha256']]
+                image_adapter = {'id': adapter['id'], 'sampling': adapter['sampling']}
+        arguments = [str(self.python), '-I', '-B', *entrypoint, 'serve', str(snapshot),
                      '--served-model-name', recipe['modelId'], '--host', '127.0.0.1', '--port', str(port), *args]
         log_path = self.root / 'logs' / (recipe['id'] + '.log')
         log = log_path.open('ab')
@@ -308,7 +334,8 @@ class LocalInferenceBackend:
             env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=log, start_new_session=True)
         try:
             value = json.loads(await asyncio.wait_for(process.stdout.readline(), 10))
-            return InferenceProcess(process, int(value['childPid']), log, f'http://127.0.0.1:{port}', token)
+            return InferenceProcess(process, int(value['childPid']), log, f'http://127.0.0.1:{port}', token,
+                                    image_adapter=image_adapter)
         except BaseException:
             if process.stdin:
                 process.stdin.close()

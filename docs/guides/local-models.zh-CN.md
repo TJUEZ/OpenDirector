@@ -6,13 +6,19 @@
 
 在**模型库**按模型或推理引擎搜索，可切换卡片和列表。勾选**显示其他平台**查看不可用的方案及其要求。同一个模型有多个部署方案时，可在卡片上选择引擎。
 
-**部署管理**列出当前部署及进行中的任务。可以启动模型、停止或重启空闲模型、复制日志路径。移除 MOSS 部署会保留权重。**推理引擎**列出各引擎的平台要求和模型。
+**部署管理**列出当前部署及进行中的任务。可以启动模型、停止或重启空闲模型、复制日志路径。移除 Apple Silicon 上的托管部署会保留权重。**推理引擎**列出各引擎的平台要求和模型。
 
 **权重管理**展示模型目录中已缓存的版本及其依赖。展开目录可复制路径，点击引用模型名可进入部署管理。删除版本前先移除引用它的部署，并确认其他应用无需使用这份缓存。多个版本共用文件时，实际释放空间可能小于显示大小。
 
 模型库会检查运行推理服务的机器。Linux CUDA 暂不支持本地部署，仍可使用接口服务。
 
 在 Windows x64 上打开 **MiniMax H3 Lite**，选择视频模式，检查设备并确认许可后下载。服务启动后，工作流会在执行时加载权重。详见[本地 H3](../development/local-h3-runtime.zh-CN.md)。
+
+## 助手与命令行
+
+可以让助手列出本地模型，或启动和停止已安装的模型。请在设置中确认许可、安装模型或删除文件。有任务在运行的模型无法停止。
+
+运行 `opendirector model local` 查看配方和部署 ID。用 `opendirector model local --action start --recipe <配方> --deployment <部署 ID>` 启动，再次查看列表确认是否就绪。切换引擎后，历史生成任务仍保留原来的引擎和配方。
 
 ## Apple Silicon
 
@@ -42,9 +48,14 @@
 MOSS-TTS-Nano 还需要 MOSS-Audio-Tokenizer-Nano，两者一起下载。合成前请从
 现有音色库添加参考录音，并选择兼容音色。没有参考音频的 `default` 音色不满足要求。
 
-语音识别通过音频或视频素材上的 **语音转录** 工具使用。识别模型与语音合成模型
-分别选择。工具会把识别文本保存为 UTF-8 文本，并把原始结构化结果保存为 JSON，
-保留分段时间戳和说话人信息。任务沿用已有工程资产、取消和重开机制。
+要通过 vLLM-Metal 在本机转录，请在**本地模型**中启动 **Qwen3-ASR-0.6B**。
+选中一段音频或视频素材，点击**语音转录**。只有一个候选模型且已就绪时，立即开始转录。
+有多个候选时，面板优先选中就绪模型，确认后再提交。唯一候选为状态未知的远端服务时也需确认。
+没有可用模型时，可从**模型设置**启动本地模型或接入服务。
+
+Qwen3-ASR-0.6B 只在工程中
+保存一份 UTF-8 文本。如果还需要包含分段时间戳和说话人信息的 JSON 文件，
+请选择 **MOSS-Transcribe-Diarize**。
 
 Agent 和 CLI 使用 `audio transcribe` 提交，使用 `audio transcription-task` 查询、
 取消或发布结果。具体命令见 [CLI 指南](cli.md#speech-transcription--语音转录)。
@@ -59,9 +70,13 @@ Agent 和 CLI 使用 `audio transcribe` 提交，使用 `audio transcription-tas
 超过宽限时间再强制终止。请等待启动命令返回后再重新启动，模型文件和下载缓存
 会保留。
 
+Apple Silicon 上的本地 MOSS 转录服务会在采样前和 CPU 读取结果前同步 Metal。
+一次处理一个请求，使用 2 GiB 的 KV 缓存，输入和输出共用 16,384 个词元的上下文。
+长录音超出限制时，请分段转录。这些设置仅用于 MOSS-Transcribe-Diarize。
+
 ## 兼容性与诊断
 
-目录中的 MOSS 图片、TTS 和识别模型目前都是实验性候选。安装和服务检查不能证明
+本地 MOSS 和 Qwen3-ASR 模型目前均为实验性功能。安装和服务检查不能证明
 生成质量、速度或 16 GB 设备支持情况；需要按目标模型和设备实测后确定支持档位。
 本地 MOSS 图片模型目前开放 512×512 和 1024×1024 文生图，使用 50 步、CFG 3、
 flow shift 5，不声明图片编辑能力。
@@ -169,3 +184,20 @@ Host 管理带鉴权的回环网关和模型监督进程。网关在转发前检
 
 针对性测试命令和验证范围见英文版。测试使用推理替身以及真实 HTTP、媒体和
 工程资产；不下载模型，也不能替代 GPU 兼容性验证。
+
+## 在 Apple Silicon 上启用 MOSS-Image 四步生成
+
+下载与模型匹配的文件。在设置中找到本地推理环境目录，在其中创建下表对应的子目录。
+将文件放入该目录，也可以在该目录创建指向 Hugging Face 缓存文件的符号链接。
+
+| 模型 | Rank-64 LoRA | 子目录 |
+| --- | --- | --- |
+| MOSS-Image-Base | [moss_base_4step_rank_64_lora.safetensors](https://huggingface.co/lvladikov/MOSS-Base-Distill-4step-LoRA/resolve/a46e7c37af41c46a28bb19cc982de7edca2290d8/moss_base_4step_rank_64_lora.safetensors) | `adapters/moss-image-base/` |
+| MOSS-Image-SFT | [moss_sft_4step_rank_64_lora.safetensors](https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora.safetensors) | `adapters/moss-image-sft/` |
+
+刷新模型库，勾选「支持加速 LoRA」。文件就绪后，「加速 LoRA」默认开启。文件缺失时开关不可用。
+切换前先停止模型。每个部署会分别记住启动时的选择。关闭后使用 50 步。远程服务保留默认参数。
+
+推理进程会在加载前校验 SHA-256。文件错配或损坏会阻止加速启动。可在日志中确认已启用 252 个投影。
+四步生成使用 CFG 1、流偏移 5，图片细节可能变化。每次处理提示词时在 CPU 上加载编码器，降噪前释放。
+启动和提示词编码仍可能花费数分钟。若当前适配器与排队任务不匹配，任务会中断等待复核。

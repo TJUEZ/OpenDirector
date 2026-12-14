@@ -123,6 +123,7 @@ class CreationGeneration(GenerationRuntime):
     def __init__(self, projects, configs, provider=None, *, availability=None):
         super().__init__()
         self.projects, self.configs = projects, configs
+        self.local_engines = None
         self.assets = CreationAssets(projects)
         self.store = ProviderMedia(self)
         self.settings = gateway().settings(projects.local.repository)
@@ -226,7 +227,10 @@ class CreationGeneration(GenerationRuntime):
             from opendirector.domain.media.image_output import resolve_image_output
             params['size'] = resolve_image_output(config, input_rules(config), intent)
             if input_rules(config)['profile'] == 'vllm-omni-moss-image':
-                params.update(num_inference_steps=50, guidance_scale=3.0, flow_shift=5.0)
+                if adapter := config.get('imageAdapter'):
+                    params.update(adapter['sampling'], imageAdapterId=adapter['id'])
+                else:
+                    params.update(num_inference_steps=50, guidance_scale=3.0, flow_shift=5.0)
             if input_rules(config)['profile'] == 'openai-gpt-image' and spec.parameters.quality != 'auto':
                 params['quality'] = spec.parameters.quality
             if (input_rules(config)['profile'] == 'vllm-omni-image'
@@ -501,6 +505,7 @@ class CreationGeneration(GenerationRuntime):
             spec=effective_spec.model_copy(update={'purpose': 'generation', 'currentResultId': None}),
             model=ModelSnapshot(
                 modelConfigId=public.id,
+                **(self.local_engines.job_metadata(config) if self.local_engines else {}),
                 inputRules=public.inputRules,
                 **{k: getattr(public, k) for k in ('kind', 'modelId', 'url', 'protocol', 'connectionType', 'proxyMode', 'videoAdapter')},
             ),
@@ -1071,6 +1076,8 @@ class CreationGeneration(GenerationRuntime):
             try:
                 config = self.configs.resolve(task['modelConfigId'], 'agent' if task['kind'] == 'text' else task['kind'], require_running=True)
                 valid = (config['url'], config['modelId'], config['protocol'], config.get('videoAdapter', 'auto')) == (task['baseURL'], task['model'], task['protocol'], job.inputSnapshot.model.videoAdapter)
+                if valid and job.inputSnapshot.spec.kind == 'image':
+                    valid = config.get('imageAdapter', {}).get('id') == job.adapterParameters.get('imageAdapterId')
                 if valid and job.inputSnapshot.spec.kind == 'audio' and job.inputSnapshot.spec.parameters.voiceSelection is not None:
                     from opendirector.domain.voices import voice_library_capabilities
                     capabilities = voice_library_capabilities(config)

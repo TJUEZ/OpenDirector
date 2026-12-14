@@ -58,7 +58,7 @@ class LocalModels:
 
     def _save(self):
         self.backend.save([{key: item.get(key) for key in
-            ('id', 'recipeId', 'configId', 'snapshot', 'revision', 'installed', 'totalBytes', 'registered')}
+            ('id', 'recipeId', 'configId', 'snapshot', 'revision', 'installed', 'totalBytes', 'registered', 'accelerated')}
             for item in self.records.values()])
 
     def _update(self, record, *, affects_catalog=False, **changes):
@@ -77,7 +77,7 @@ class LocalModels:
                 'deployments': self.deployments()}
 
     def deployments(self) -> list[dict[str, object]]:
-        fields = ('id', 'recipeId', 'configId', 'state', 'errorCode', 'progress', 'installed', 'revision', 'totalBytes')
+        fields = ('id', 'recipeId', 'configId', 'state', 'errorCode', 'progress', 'installed', 'revision', 'totalBytes', 'accelerated')
         return [{key: item.get(key) for key in fields} for item in self.records.values()]
 
     def record(self, deployment_id):
@@ -89,11 +89,16 @@ class LocalModels:
     def for_config(self, config_id):
         return next((item for item in self.records.values() if item.get('configId') == config_id), None)
 
-    def require_config(self, config_id):
+    def require_config(self, config_id: str) -> dict | None:
         record = self.for_config(config_id)
-        if record and (record['state'] != 'ready' or not self.processes.get(record['id'])
-                       or not self.processes[record['id']].alive):
+        if not record:
+            return None
+        process = self.processes.get(record['id'])
+        if record['state'] != 'ready' or not process or not process.alive:
             raise local_error('local_model_stopped')
+        if process.image_adapter:
+            return {'imageAdapter': process.image_adapter}
+        return {}
 
     def unmanaged(self, config_id):
         if self.for_config(config_id):
@@ -112,19 +117,19 @@ class LocalModels:
     def _lifecycle_lock(self, deployment_id):
         return self.lifecycle_locks[self.record(deployment_id)['recipeId']]
 
-    async def deploy(self, recipe_id):
+    async def deploy(self, recipe_id, *, accelerated: bool | None = None):
         if recipe_id not in self.recipes:
             raise local_error('local_model_recipe')
         async with self.lifecycle_locks[recipe_id]:
             record = next((item for item in self.records.values() if item['recipeId'] == recipe_id), None)
-            return self._schedule(recipe_id, record)
+            return self._schedule(recipe_id, record, accelerated)
 
-    async def start_deployment(self, deployment_id):
+    async def start_deployment(self, deployment_id, *, accelerated: bool | None = None):
         async with self._lifecycle_lock(deployment_id):
             record = self.record(deployment_id)
-            return self._schedule(record['recipeId'], record)
+            return self._schedule(record['recipeId'], record, accelerated)
 
-    def _schedule(self, recipe_id, record):
+    def _schedule(self, recipe_id, record, accelerated: bool | None = None):
         if self.closed:
             raise local_error('local_model_recipe')
         if not self.device['supported']:
@@ -137,6 +142,8 @@ class LocalModels:
                       'configId': str(uuid5(UUID(deployment_id), 'model-config')), 'installed': False, 'registered': False,
                       'revision': None, 'snapshot': None, 'totalBytes': None}
             self.records[record['id']] = record
+        if accelerated is not None:
+            record['accelerated'] = accelerated
         self._update(record, state='preparing', errorCode=None, progress=None)
         self._save()
         self.tasks[record['id']] = asyncio.create_task(self._deploy(record))
@@ -181,6 +188,8 @@ class LocalModels:
             phase_error = 'local_model_start'
             self._update(record, state='starting', progress=None)
             self._progress(record, {'phase': 'launching_process'})
+            if record.get('accelerated') is not None:
+                recipe = {**recipe, 'accelerated': record['accelerated']}
             process = await self.backend.launch(recipe, record['snapshot'])
             self.processes[record['id']] = process
             await self.backend.ready(process, recipe, on_progress=lambda value: self._progress(record, value))

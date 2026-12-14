@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from urllib.parse import urlsplit
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from opendirector.application.providers.local_models import LocalModels
-from opendirector.domain.providers.local_catalog import Recipe, model_library
+from opendirector.domain.providers.local_catalog import ActionName, Recipe, model_library
 from opendirector.domain.providers.local_models import local_error
 from opendirector.domain.projects import ProjectError
 from opendirector.local_h3 import catalog
@@ -18,7 +20,11 @@ from opendirector.local_h3.manager import LocalH3Manager
 logger = logging.getLogger(__name__)
 
 
-ActionName = Literal['deploy', 'start', 'stop', 'restart', 'remove']
+class DeploymentControl(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    recipeId: str = Field(min_length=1, max_length=200)
+    deploymentId: str = Field(min_length=1, max_length=200)
+    action: Literal['start', 'stop']
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,12 +35,15 @@ class LocalAction:
     accept_license: bool = False
     models: bool = False
     framework: bool = False
+    accelerated: bool | None = None
 
 
 class Engine(Protocol):
     catalog_revision: int
 
     async def execute(self, recipe: Recipe, command: LocalAction) -> None: ...
+
+    def recipe_for_config(self, config: dict[str, object]) -> str | None: ...
 
     def recipes(self) -> list[Recipe]: ...
 
@@ -50,6 +59,16 @@ class LocalEngines:
     @property
     def catalog_revision(self) -> int:
         return sum(engine.catalog_revision for engine in self.engines)
+
+    def job_metadata(self, config: dict[str, object]) -> dict[str, str]:
+        matches = [(engine, key) for engine in self.engines if (key := engine.recipe_for_config(config))]
+        if not matches:
+            return {}
+        engine, key = matches[0]
+        owner, recipe = self.resolve(key)
+        if len(matches) != 1 or owner is not engine or recipe.model_id != config['modelId']:
+            raise local_error('local_model_recipe')
+        return {'localEngine': recipe.engine, 'localRecipeId': key}
 
     def library(self) -> dict[str, object]:
         return {'models': model_library(recipe for engine in self.engines for recipe in engine.recipes())}
@@ -69,6 +88,24 @@ class LocalEngines:
                     deployments.append(record)
         return {'library': model_library(recipes), 'deployments': deployments, 'directories': directories}
 
+    @staticmethod
+    def public_record(record: dict[str, object]) -> dict[str, object]:
+        return {key: record[key] for key in ('id', 'recipeId', 'state', 'installed', 'errorCode', 'capabilities', 'configId')
+                if key in record}
+
+    async def inventory(self) -> dict[str, object]:
+        snapshot = await self.snapshot()
+        return {'models': snapshot['library'],
+                'deployments': [self.public_record(item) for item in snapshot['deployments']]}
+
+    async def control(self, value: DeploymentControl) -> dict[str, object]:
+        record = await self.deployment(value.recipeId)
+        if not record or not record['installed'] or record['id'] != value.deploymentId:
+            raise local_error('local_model_recipe')
+        result = await self.execute(value.recipeId, LocalAction(action=value.action, deployment_id=value.deploymentId))
+        deployment = result['deployment']
+        return {'deployment': self.public_record(deployment) if deployment else None}
+
     def resolve(self, recipe_id: str) -> tuple[Engine, Recipe]:
         matches = [(engine, recipe) for engine in self.engines for recipe in engine.recipes()
                    if recipe.id == recipe_id]
@@ -82,11 +119,17 @@ class LocalEngines:
             return None
         return await engine.deployment(recipe.id)
 
-    async def execute(self, recipe_id: str, command: LocalAction) -> dict[str, object]:
+    async def execute(self, recipe_id: str, command: LocalAction) -> dict[str, dict[str, object] | None]:
         engine, recipe = self.resolve(recipe_id)
         if not recipe.platform_supported:
             raise local_error('local_model_recipe', 409)
-        if (not set(command.capabilities).issubset(recipe.capabilities)
+        if command.accelerated is not None and (
+            command.action not in ('start', 'deploy') or not recipe.acceleration
+            or command.accelerated and recipe.acceleration != 'available'
+        ):
+            raise local_error('local_model_recipe', 422)
+        if (command.action not in recipe.actions
+                or not set(command.capabilities).issubset(recipe.capabilities)
                 or command.action != 'remove' and (command.models or command.framework)
                 or command.action != 'deploy' and command.accept_license
                 or command.action in ('start', 'stop', 'restart') and command.capabilities):
@@ -103,6 +146,10 @@ class OmniEngine:
     def catalog_revision(self) -> int:
         return self.service.catalog_revision
 
+    def recipe_for_config(self, config: dict[str, object]) -> str | None:
+        record = self.service.for_config(config['id'])
+        return record['recipeId'] if record else None
+
     def directories(self) -> dict[str, str]:
         return {'runtime': str(self.service.backend.root), 'weights': str(self.service.backend.cache),
                 'logs': str(self.service.backend.root / 'logs')}
@@ -111,9 +158,13 @@ class OmniEngine:
         return [
             Recipe(id=item['id'], model_id=item['modelId'], name=item['name'], kind=item['kind'],
                    engine='vllm-omni', backend='metal', capabilities=(item['operation'],),
+                   actions=('deploy', 'start', 'stop', 'restart', 'remove'),
                    requirement='macOS 15+ · Apple Silicon · Python 3.12',
                    platform_supported=self.service.device['supported'], download_bytes=item['downloadBytes'],
                    dependencies=tuple(dep['modelId'] for dep in item.get('dependencies', ())),
+                   acceleration=self.service.backend.acceleration(
+                       item['id'], item['optionalAdapter']['file'], item['optionalAdapter']['bytes']
+                   ) if 'optionalAdapter' in item else None,
                    experimental=item['experimental'], reference_audio=item['referenceAudio'])
             for item in self.service.recipes.values()
         ]
@@ -128,13 +179,13 @@ class OmniEngine:
         if command.action == 'deploy':
             if command.deployment_id is not None:
                 raise local_error('local_model_recipe', 422)
-            await self.service.deploy(recipe.id)
+            await self.service.deploy(recipe.id, accelerated=command.accelerated)
             return
         key = command.deployment_id
         if not key or self.service.record(key)['recipeId'] != recipe.id:
             raise local_error('local_model_recipe', 404)
         if command.action == 'start':
-            await self.service.start_deployment(key)
+            await self.service.start_deployment(key, accelerated=command.accelerated)
         elif command.action == 'restart':
             await self.service.restart(key)
         elif command.action == 'stop':
@@ -191,11 +242,15 @@ class ComfyEngine:
             return None
         return {key: value[key] for key in ('step', 'artifact', 'downloaded', 'total', 'percent') if key in value}
 
+    def recipe_for_config(self, config: dict[str, object]) -> str | None:
+        if (config.get('protocol') == 'comfyui' and config.get('kind') == 'video'
+                and config.get('modelId') == catalog.MODEL_ID and config.get('localCapabilities')
+                and urlsplit(config['url']).hostname == '127.0.0.1'):
+            return self.recipes()[0].id
+        return None
+
     def connections(self) -> list[dict[str, object]]:
-        return [item for item in self.configs.list()
-                if item.get('protocol') == 'comfyui' and item.get('kind') == 'video'
-                and item.get('modelId') == catalog.MODEL_ID and item.get('localCapabilities')
-                and urlsplit(item['url']).hostname == '127.0.0.1']
+        return [item for item in self.configs.list() if self.recipe_for_config(item)]
 
     def check_idle(self) -> None:
         if self.installing or any(

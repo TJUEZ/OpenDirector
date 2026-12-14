@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { launchBrowser } from "../engine.mjs";
 
@@ -22,6 +23,65 @@ async function waitState(id, state) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`Deployment did not reach ${state}`);
+}
+
+async function checkTranscription(page, projectId, zh) {
+  const models = base + "/api/local-models";
+  const deploy = async (recipeId) => {
+    const response = await fetch(models, { method: "POST", headers, body: JSON.stringify({ recipeId }) });
+    assert.equal(response.status, 202);
+    const deployment = await response.json();
+    await waitState(deployment.id, "ready");
+    return deployment;
+  };
+  const stop = async ({ id }) => {
+    const response = await fetch(models + "/" + id + "/stop", { method: "POST", headers });
+    assert.equal(response.status, 204);
+  };
+  const moss = await deploy("moss-transcribe-diarize");
+  const qwen = await deploy("qwen3-asr-0.6b");
+  const panel = page.locator(".cw-node-task-panel");
+  const transcribe = page.getByRole("button", { name: zh ? "语音转录" : "Transcribe speech", exact: true });
+  const audio = page.locator(".react-flow__node").filter({ hasText: "demo.wav" });
+  const tasksUrl = base + "/api/creation/projects/" + projectId + "/tool-tasks";
+  await page.setViewportSize({ width: 1490, height: 900 });
+  await page.getByLabel(zh ? "选择本地素材文件" : "Choose local asset files", { exact: true }).setInputFiles({
+    name: "demo.wav",
+    mimeType: "audio/wav",
+    buffer: execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=440", "-t", "1", "-f", "wav", "pipe:1"]),
+  });
+  await audio.click({ position: { x: 20, y: 20 } });
+  await transcribe.click();
+  const picker = panel.getByRole("combobox");
+  await picker.waitFor();
+  assert.deepEqual(await picker.locator("option").evaluateAll(items => items.map(item => item.value)), [moss.configId, qwen.configId]);
+  assert.equal(await picker.inputValue(), moss.configId);
+  await picker.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+
+  await stop(moss);
+  const accepted = page.waitForResponse(r => r.url() === tasksUrl && r.request().method() === "POST");
+  await transcribe.click();
+  const response = await accepted;
+  assert.equal(response.status(), 202);
+  assert.equal((await response.json()).modelConfigIds["audio.transcribe"], qwen.configId);
+  assert.equal(await panel.count(), 0);
+  const result = page.locator(".react-flow__node").filter({ hasText: "Welcome to OpenDirector." });
+  await result.waitFor();
+  await page.reload();
+  await result.waitFor();
+
+  await stop(qwen);
+  await audio.click({ position: { x: 20, y: 20 } });
+  await transcribe.click();
+  await panel.getByText(zh ? /暂无可用的转录模型/ : /No transcription model is available/).waitFor();
+  await panel.getByRole("button", { name: zh ? "模型设置" : "Model settings" }).waitFor();
+  const { tasks } = await fetch(tasksUrl, { headers }).then(r => r.json());
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].status, "succeeded");
+  assert.equal(tasks[0].outputs.length, 1);
+  for (const { id } of [moss, qwen])
+    assert.equal((await fetch(models + "/" + id, { method: "DELETE", headers })).status, 204);
 }
 
 async function checkScrolling(page, section) {
@@ -173,12 +233,61 @@ try {
       .click();
     assert.equal(await page.locator(".cw-local-runtime").count(), 0);
     await page.locator(".cw-local-card").first().waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     assert.deepEqual(await dialog.boundingBox(), bounds);
     const cards = page.locator(".cw-local-card");
+    const filter = page.getByRole("checkbox", {
+      name: zh ? "支持加速 LoRA" : "Supports LoRA acceleration",
+    });
+    const sft = cards.filter({ hasText: "MOSS-Image-SFT" });
+    const card = cards.filter({ hasText: "MOSS-Image-Base" });
+    const switchName = { name: zh ? "加速 LoRA" : "Turbo LoRA" };
+    const sftTurbo = sft.getByRole("switch", switchName);
+    const baseTurbo = card.getByRole("switch", switchName);
+    if (zh) {
+      const reload = page.locator(".cw-library-reload");
+      await fetch(base + "/api/local-model-test/adapter/false", { method: "POST", headers });
+      await reload.click();
+      await sft.locator('.cw-lora input:disabled').waitFor();
+      assert.ok(await baseTurbo.isChecked());
+      await filter.check();
+      await sft.getByRole("button", { name: "部署模型", exact: true }).click();
+      const submitted = page.waitForRequest(r => r.url().endsWith("/moss-image-sft/actions"));
+      await dialog.getByRole("button", {name:"下载并启动",exact:true}).click();
+      assert.equal((await submitted).postDataJSON().accelerated, undefined);
+      await dialog.getByRole("button", {name:"完成",exact:true}).click();
+      await sft.getByRole("button", {name:"停止模型",exact:true}).click();
+      await sft.getByRole("button", {name:"启动模型",exact:true}).waitFor();
+      await fetch(base + "/api/local-model-test/adapter/true", { method: "POST", headers });
+      await reload.click();
+      await sft.locator('.cw-lora input:enabled').waitFor();
+      assert.ok(await sftTurbo.isChecked());
+      const state = await fetch(base + "/api/local-models", { headers }).then(r => r.json());
+      const id = state.deployments.find(d => d.recipeId === "moss-image-sft").id;
+      assert.ok((await fetch(base + "/api/local-models/" + id, {method:"DELETE",headers})).ok);
+      await reload.click();
+      await sft.getByRole("button", {name:"部署模型",exact:true}).waitFor();
+      await filter.uncheck();
+    }
+    assert.ok(await sftTurbo.isChecked());
+    await filter.check();
+    assert.equal(await cards.count(), 2);
+    assert.ok(await baseTurbo.isChecked());
+    await baseTurbo.uncheck();
+    assert.ok(await sftTurbo.isChecked());
+    await baseTurbo.check();
+    await sftTurbo.uncheck();
+    assert.ok(await baseTurbo.isChecked());
+    await sft.getByRole("button", { name: zh ? "部署模型" : "Set up model", exact: true }).click();
+    const setupTurbo = dialog.getByRole("switch", switchName);
+    assert.ok(!(await setupTurbo.isChecked()));
+    await setupTurbo.check();
+    await dialog.locator(".cw-local-back").click();
+    assert.ok(await sftTurbo.isChecked());
+    await filter.uncheck();
     const first = await cards.first().boundingBox();
-    const last = await cards.last().boundingBox();
-    assert.equal(first.y, last.y);
+    const fourth = await cards.nth(3).boundingBox();
+    assert.equal(first.y, fourth.y);
     assert.ok(await page.locator(".cw-omni-models").evaluate(
       (panel) => panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth,
     ));
@@ -206,16 +315,23 @@ try {
     await reload.click();
     await page.getByText(zh ? "此主机暂无可用的本地配置，仍可使用接口服务。" :
       "No local configuration supports this host. API services remain available.").waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 5);
+    assert.equal(await page.locator(".cw-local-card").count(), 6);
     assert.equal(await page.locator(".cw-local-actions button:enabled").count(), 0);
     if (evidence) await page.screenshot({ path: evidence + "/linux-" + locale + ".png" });
     const mac = await fetch(base + "/api/local-model-test/mac", { method: "POST", headers });
     assert.ok(mac.ok);
     await reload.click();
     await includeOther.waitFor();
-    assert.equal(await page.locator(".cw-local-card").count(), 4);
+    assert.equal(await page.locator(".cw-local-card").count(), 5);
     const search = page.getByRole("searchbox");
     const originalWidth = (await cards.first().boundingBox()).width;
+    await search.fill("Qwen3-ASR");
+    const qwen = cards.filter({ hasText: "Qwen3-ASR-0.6B" });
+    await qwen.getByText(zh ? "语音识别" : "Speech recognition", { exact: true }).waitFor();
+    await qwen.getByRole("button", { name: zh ? "部署模型" : "Set up model" }).click();
+    await dialog.getByRole("heading", { name: /Qwen3-ASR-0.6B/ }).waitFor();
+    if (evidence) await page.screenshot({ path: evidence + "/qwen-" + locale + ".png" });
+    await dialog.locator(".cw-local-back").click();
     await search.fill("Nano");
     assert.equal((await cards.first().boundingBox()).width, originalWidth);
     assert.equal(await page.locator(".cw-local-card").count(), 1);
@@ -278,9 +394,6 @@ try {
       .click();
     if (evidence)
       await page.screenshot({ path: `${evidence}/models-${locale}.png` });
-    const card = page
-      .locator(".cw-local-card")
-      .filter({ hasText: "MOSS-Image-Base" });
     await fetch(base + "/api/local-model-test/hold", {
       method: "POST",
       headers,
@@ -295,6 +408,7 @@ try {
         name: zh ? "部署 MOSS-Image-Base" : "Set up MOSS-Image-Base",
       })
       .waitFor();
+    assert.ok(await dialog.getByRole("switch", switchName).isChecked());
     const facts = page.locator(".cw-omni-models .cw-local-facts");
     const runtimeSpace = facts.locator("div").filter({ has: page.getByText(zh ? "推理环境可用空间" : "Free space for inference environment", { exact: true }) });
     const weightsSpace = facts.locator("div").filter({ has: page.getByText(zh ? "模型权重可用空间" : "Free space for model weights", { exact: true }) });
@@ -461,6 +575,39 @@ try {
       .getByText(zh ? "运行中" : "Running", { exact: true })
       .waitFor();
     await option.click();
+    const extra = await fetch(base + "/api/local-model-test/extra", {method: "POST", headers});
+    assert.ok(extra.ok);
+    await page.getByRole("button", {name: zh ? "设置" : "Settings", exact: true}).first().click();
+    await page.getByRole("button", {name: zh ? "模型接入" : "Model connections", exact: true}).first().click();
+    await page.getByRole("tab", {name: zh ? "本地模型" : "Local models", exact: true}).click();
+    const engines = card.getByRole("combobox");
+    await engines.waitFor();
+    assert.equal(await card.count(), 1);
+    assert.equal(await engines.locator("option").count(), 2);
+    await engines.selectOption("fixture-image");
+    if (evidence) await page.screenshot({path: evidence + "/third-" + locale + ".png"});
+    const remove = {name: zh ? "移除" : "Remove", exact: true};
+    assert.equal(await card.getByRole("button", remove).count(), 0);
+    await card.getByRole("button", {name: zh ? "停止模型" : "Stop model", exact: true}).click();
+    await card.getByText(zh ? "未启动" : "Stopped", {exact: true}).waitFor();
+    await card.getByRole("button", {name: zh ? "查看详情" : "Details", exact: true}).click();
+    const start = page.waitForRequest(request =>
+      request.url().endsWith("/recipes/fixture-image/actions") && request.method() === "POST");
+    await page.getByRole("button", {name: zh ? "启动模型" : "Start model", exact: true}).click();
+    assert.deepEqual((await start).postDataJSON(), {action: "start", deploymentId: "fixture-install"});
+    await page.getByRole("button", {name: zh ? "完成" : "Done", exact: true}).click();
+    await card.getByText(zh ? "运行中" : "Running", {exact: true}).waitFor();
+    await engines.selectOption("moss-image-base");
+    await card.getByRole("button", remove).waitFor();
+    await tabs.getByRole("button").nth(1).click();
+    const fixture = card.filter({hasText: "fixture"});
+    await fixture.waitFor();
+    assert.equal(await card.count(), 2);
+    assert.equal(await fixture.getByRole("button", remove).count(), 0);
+    assert.equal(await fixture.getByRole("button", {name: zh ? "重启" : "Restart", exact: true}).count(), 0);
+    if (evidence) await page.screenshot({path: evidence + "/both-" + locale + ".png"});
+    await page.getByRole("button", {name: zh ? "关闭设置" : "Close settings", exact: true}).click();
+    await checkTranscription(page, projectId, zh);
     if (!zh) {
       await fetch(base + "/api/local-model-test/windows", {method: "POST", headers});
       await page.getByRole("button", { name: "Settings", exact: true }).first().click();

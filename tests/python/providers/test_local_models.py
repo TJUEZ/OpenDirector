@@ -15,7 +15,8 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
-from opendirector.domain.providers.local_catalog import model_library
+from opendirector.application.providers.local_engines import LocalAction
+from opendirector.domain.providers.local_catalog import Recipe, model_library
 from opendirector.domain.providers.local_models import load_catalog
 from opendirector.domain.projects import ProjectError
 from opendirector.infrastructure.local_inference import LocalInferenceBackend
@@ -33,6 +34,7 @@ pytestmark = pytest.mark.cpu
 class FakeProcess:
     def __init__(self):
         self.alive = True
+        self.image_adapter = None
         self.url = 'http://127.0.0.1:19231'
         self.token = 'private-inference-key'
         self.hold_stop = threading.Event()
@@ -142,6 +144,96 @@ def deploy(client, recipe='moss-image-base'):
     assert response.status_code == 202, response.text
     value = response.json()
     return wait_state(client, value['id'], 'ready')
+
+
+@pytest.fixture(params=['moss-image-base', 'moss-image-sft'])
+def moss_recipe(request: pytest.FixtureRequest) -> dict[str, object]:
+    return next(recipe for recipe in load_catalog()['models'] if recipe['id'] == request.param)
+
+
+def test_moss_profile_comes_from_running_service_only(tmp_path, moss_recipe):
+    with application(tmp_path) as (client, service, _):
+        record = deploy(client, moss_recipe['id'])
+        process = service.processes[record['id']]
+        process.image_adapter = moss_recipe['optionalAdapter']
+        config_id = record['configId']
+        assert service.configs.resolve(config_id, 'image', require_running=True)['imageAdapter']
+        assert 'imageAdapter' not in service.configs.resolve(config_id, 'image')
+        assert 'imageAdapter' not in client.get('/api/model-configs').json()[0]
+        process.image_adapter = None
+        assert 'imageAdapter' not in service.configs.resolve(config_id, 'image', require_running=True)
+
+
+@pytest.mark.parametrize('missing', [False, True])
+def test_invalid_moss_adapter_blocks_launch(tmp_path, monkeypatch, moss_recipe, missing):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    backend = LocalInferenceBackend(tmp_path)
+    recipe = moss_recipe
+    path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
+    path.parent.mkdir(parents=True)
+    if missing:
+        recipe['accelerated'] = True
+    else:
+        path.write_bytes(b'truncated')
+    snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    backend.open()
+    try:
+        with pytest.raises(ProjectError) as error:
+            asyncio.run(backend.launch(recipe, snapshot))
+        assert error.value.code == 'local_model_start'
+    finally:
+        asyncio.run(backend.close())
+
+
+@pytest.mark.parametrize('enabled, choice', [(True, None), (True, False), (True, True), (False, None)])
+def test_moss_launcher_uses_matching_adapter(tmp_path, monkeypatch, moss_recipe, enabled, choice):
+    monkeypatch.setenv('HF_HUB_CACHE', str(tmp_path / 'cache'))
+    backend = LocalInferenceBackend(tmp_path)
+    recipe = moss_recipe
+    if recipe['id'] == 'moss-image-base':
+        filename = 'moss_base_4step_rank_64_lora.safetensors'
+        digest = 'db014c27ca4fe0d63c7bed56d3dcd69a91bae07d83aeb34f5286483272502fe4'
+        adapter_id = 'lvladikov-base-4step-r64'
+    else:
+        filename = 'moss_sft_4step_rank_64_lora.safetensors'
+        digest = 'ee75c67bccdb11343e419b8434e904dbcaec8e7f443b3b722cc4924a69424767'
+        adapter_id = 'lvladikov-4step-r64'
+    path = backend.root / 'adapters' / recipe['id'] / filename
+    if enabled:
+        path.parent.mkdir(parents=True)
+        with path.open('wb') as file:
+            file.truncate(594633632)
+    snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    if choice is not None:
+        recipe = {**recipe, 'accelerated': choice}
+    distilled = enabled and choice is not False
+
+    async def create(*args, env, **kwargs):
+        assert str(path) not in env.values() and digest not in env.values()
+        entry = args[args.index('serve') + 4:args.index(str(snapshot))]
+        if distilled:
+            assert Path(entry[0]).parts[-2:] == ('local_moss_image', 'serve.py')
+            assert entry[1:] == (str(path), digest, 'serve')
+        else:
+            assert entry == ('-m', 'vllm_omni.entrypoints.cli.main', 'serve')
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout, returncode=None)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', create)
+    backend.open()
+    try:
+        process = asyncio.run(backend.launch(recipe, snapshot))
+        process.log.close()
+        if distilled:
+            assert process.image_adapter == {'id': adapter_id, 'sampling': {
+                'num_inference_steps': 4, 'guidance_scale': 1.0, 'flow_shift': 5.0}}
+        else:
+            assert process.image_adapter is None
+    finally:
+        asyncio.run(backend.close())
 
 
 def test_status_refreshes_runtime_and_weight_disk_space_independently(tmp_path, monkeypatch):
@@ -509,12 +601,42 @@ def test_controls_keep_local_request_protection_and_reject_untrusted_arguments(t
 
 def test_asr_is_registered_as_transcription_not_speech_generation(tmp_path):
     with application(tmp_path) as (client, _, _):
-        value = deploy(client, 'moss-transcribe-diarize')
-        model = next(item for item in client.get('/api/model-configs').json() if item['id'] == value['configId'])
-        assert model['protocol'] == 'vllm_omni_asr' and model['inputRules']['profile'] == 'vllm-omni-asr'
-        tools = client.get('/api/tools').json()
-        assert tools['capabilities']['audio.transcribe'][0]['id'] == model['id']
-        assert model['id'] not in [item['id'] for item in tools['capabilities'].get('audio.speech', [])]
+        moss = deploy(client, 'moss-transcribe-diarize')
+        qwen = deploy(client, 'qwen3-asr-0.6b')
+        configs = {item['id']: item for item in client.get('/api/model-configs').json()}
+        assert configs[moss['configId']]['modelId'] == 'OpenMOSS-Team/MOSS-Transcribe-Diarize'
+        assert configs[qwen['configId']]['modelId'] == 'Qwen/Qwen3-ASR-0.6B'
+        for model in configs.values():
+            assert model['protocol'] == 'vllm_omni_asr' and model['inputRules']['profile'] == 'vllm-omni-asr'
+        capabilities = client.get('/api/tools').json()['capabilities']
+        assert {item['id'] for item in capabilities['audio.transcribe']} == set(configs)
+        assert not capabilities.get('audio.speech')
+
+
+def test_transcription_choices_track_live_deployments_without_hiding_settings(tmp_path):
+    with application(tmp_path) as (client, service, _):
+        remote = service.configs.save('audio', 'http://asr.test/v1', 'remote', '',
+                                      connection_type='self_hosted', protocol='vllm_omni_asr')
+        moss = deploy(client, 'moss-transcribe-diarize')
+        qwen = deploy(client, 'qwen3-asr-0.6b')
+
+        def assert_choices(expected):
+            catalog = client.get('/api/tools').json()
+            tool = next(item for item in catalog['tools'] if item['id'] == 'audio-transcribe')
+            assert tool['available'] is bool(expected)
+            choices = tool['models']['audio.transcribe']
+            assert [item['id'] for item in choices] == expected
+            assert [item['ready'] for item in choices] == [item != remote['id'] for item in expected]
+            assert [item['id'] for item in catalog['capabilities'].get('audio.transcribe', [])] == expected
+
+        assert_choices([moss['configId'], qwen['configId'], remote['id']])
+        assert client.post(f"/api/local-models/{moss['id']}/stop").status_code == 204
+        assert_choices([qwen['configId'], remote['id']])
+        service.configs.delete(remote['id'])
+        assert_choices([qwen['configId']])
+        service.processes[qwen['id']].alive = False
+        assert_choices([])
+        assert len(client.get('/api/model-configs').json()) == 2
 
 
 def test_runtime_lock_is_released_across_threads_and_exclusive(tmp_path):
@@ -544,13 +666,17 @@ def test_library_reports_platform_support_without_starting_deployments(
         response = client.get('/api/local-models/catalog')
         assert response.status_code == 200
         models = response.json()['models']
-        assert len(models) == 5
+        assert len(models) == 6
         recipes = {recipe['id']: recipe for model in models for recipe in model['recipes']}
         h3 = recipes['comfyui-h3-lite']
         assert h3['platformSupported'] is h3_supported
         assert h3['capabilities'] == ['t2v', 'i2v', 'flf2v', 'r2v']
         assert h3['downloadBytes'] == catalog.artifact_bytes(catalog.artifacts_for(['t2v', 'r2v']))
         assert h3['license'] == catalog.LICENSE
+        qwen = recipes['qwen3-asr-0.6b']
+        assert qwen['platformSupported'] is omni_supported
+        assert qwen['capabilities'] == ['asr']
+        assert qwen['downloadBytes'] == 1880619678
         nano = recipes['moss-tts-nano']
         assert nano['platformSupported'] is omni_supported
         assert nano['dependencies'] == ['OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano']
@@ -830,3 +956,117 @@ def test_cached_weights_and_lifecycle(tmp_path: Path, monkeypatch: pytest.Monkey
         monkeypatch.setattr(backend, 'remove_weights', clean)
         assert client.post(url + '/remove', json=remove).status_code == 204
         clean.assert_awaited_once_with(dependency['modelId'], dependency['revision'])
+
+
+class FixtureEngine:
+    """Second recipe for an existing model, registered only by tests."""
+    catalog_revision = 0
+
+    def __init__(self, recipe: Recipe, config_id: str | None = None) -> None:
+        self.recipe = replace(recipe, id='fixture-image', engine='fixture', backend='cpu', acceleration=None,
+                              actions=('start', 'stop'))
+        self.config_id = config_id
+        self.state = 'ready'
+
+    def recipes(self) -> list[Recipe]:
+        return [self.recipe]
+
+    def recipe_for_config(self, config: dict[str, object]) -> str | None:
+        return self.recipe.id if config['id'] == self.config_id else None
+
+    def directories(self) -> dict[str, str]:
+        return {'runtime': '/private/fixture', 'weights': '/private/weights'}
+
+    async def deployment(self, recipe_id: str) -> dict[str, object]:
+        assert recipe_id == self.recipe.id
+        return {'id': 'fixture-install', 'recipeId': recipe_id, 'installed': True,
+                'state': self.state, 'configId': self.config_id}
+
+    async def execute(self, recipe: Recipe, command: LocalAction) -> None:
+        assert recipe == self.recipe
+        assert command.deployment_id == 'fixture-install'
+        self.state = {'stop': 'stopped', 'start': 'ready'}[command.action]
+        self.catalog_revision += 1
+
+
+def test_public_inventory_and_control_use_installed_records_only(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        control = '/api/local-models/control'
+        command = dict(action='start', deploymentId='missing', recipeId='moss-image-base')
+        assert client.post(control, json=command).status_code == 409
+        assert client.post(control, json={**command, 'action': 'deploy'}).status_code == 422
+        assert not backend.downloads
+        record = deploy(client)
+        inventory = client.get('/api/local-models/inventory').json()
+        assert str(tmp_path) not in json.dumps(inventory)
+        assert inventory['deployments'][0]['id'] == record['id']
+        response = client.post(control, json={**command, 'action': 'stop', 'deploymentId': record['id']})
+        assert response.json()['deployment']['state'] == 'stopped'
+
+
+def test_windows_arm_does_not_advertise_x64_runtime(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        service.device.update(platform='Windows', arch='ARM64', supported=False)
+        models = client.get('/api/local-models/catalog').json()['models']
+        assert not any(r['platformSupported'] for model in models for r in model['recipes'])
+        response = client.post('/api/local-models/recipes/comfyui-h3-lite/actions',
+                               json={'action': 'deploy', 'acceptLicense': True})
+        assert response.status_code == 409
+        assert not backend.downloads
+
+
+def test_engine_restricts_library_actions_before_dispatch(tmp_path: Path) -> None:
+    with application(tmp_path) as (client, service, backend):
+        registry = client.app.state.local_engines
+        _, recipe = registry.resolve('moss-image-base')
+        extra = FixtureEngine(recipe)
+        registry.engines += (extra,)
+        models = client.get('/api/local-models/inventory').json()['models']
+        options = next(model['recipes'] for model in models if model['modelId'] == recipe.model_id)
+        assert [item.get('acceleration') for item in options] == ['missing', None]
+        assert [item['actions'] for item in options] == [['deploy', 'start', 'stop', 'restart', 'remove'], ['start', 'stop']]
+        url = '/api/local-models/recipes/fixture-image/actions'
+        assert client.post(url, json={'action': 'deploy'}).status_code == 422
+        assert client.post(url, json={'action': 'remove', 'deploymentId': 'fixture-install'}).status_code == 422
+        assert extra.catalog_revision == 0
+        assert not backend.downloads
+
+
+def test_moss_acceleration_survives_reopen_and_can_be_changed(tmp_path, monkeypatch, moss_recipe):
+    backend = FakeBackend(tmp_path)
+    recipe = moss_recipe
+    path = backend.root / 'adapters' / recipe['id'] / recipe['optionalAdapter']['file']
+    path.parent.mkdir(parents=True)
+    with path.open('wb') as f:
+        f.truncate(recipe['optionalAdapter']['bytes'])
+    seen = []
+    launch = backend.launch
+
+    async def capture(recipe, snapshot):
+        seen.append(recipe.get('accelerated'))
+        return await launch(recipe, snapshot)
+
+    monkeypatch.setattr(backend, 'launch', capture)
+    route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
+    with application(tmp_path, backend) as (client, service, _):
+        response = client.post(route, json={'action': 'deploy', 'accelerated': False})
+        assert response.status_code == 200, response.text
+        key = response.json()['deployment']['id']
+        assert wait_state(client, key, 'ready')['accelerated'] is False
+        assert client.post(route, json={'action': 'stop', 'deploymentId': key}).is_success
+        wait_state(client, key, 'stopped')
+    with application(tmp_path, backend) as (client, service, _):
+        assert service.record(key)['accelerated'] is False
+        assert client.post(route, json={'action': 'start', 'deploymentId': key, 'accelerated': True}).is_success
+        assert wait_state(client, key, 'ready')['accelerated'] is True
+        assert seen == [False, True]
+        other = 'moss-image-base' if recipe['id'] == 'moss-image-sft' else 'moss-image-sft'
+        response = client.post(f'/api/local-models/recipes/{other}/actions', json={'action': 'deploy', 'accelerated': True})
+        assert response.status_code == 422
+
+
+def test_moss_missing_adapter_rejects_acceleration(tmp_path, moss_recipe):
+    with application(tmp_path) as (client, _, backend):
+        route = f"/api/local-models/recipes/{moss_recipe['id']}/actions"
+        assert client.post(route, json={'action': 'deploy', 'accelerated': True}).status_code == 422
+        assert not backend.launched

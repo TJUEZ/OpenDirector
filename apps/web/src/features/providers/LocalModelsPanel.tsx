@@ -395,6 +395,8 @@ export function LocalModelsPanel({
   const [query, setQuery] = useState("");
   const [logId, setLogId] = useState<string | null>(null);
   const [list, setList] = useState(false);
+  const [onlyLora, setOnlyLora] = useState(false);
+  const [acceleration, setAcceleration] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState(false);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<"install" | "remove" | null>(null);
@@ -442,6 +444,7 @@ export function LocalModelsPanel({
     snapshot.deployments.map((item) => [item.recipeId, item]),
   );
   const target = wizard ? deployments.get(wizard.id) : undefined;
+  const setupAction = target?.installed ? "start" : "deploy";
   const targetBusy = target && deploymentBusy(target.state);
 
   const managing = view === "deployments";
@@ -454,6 +457,7 @@ export function LocalModelsPanel({
       return [];
     const options = model.recipes.filter(
       (r) =>
+        (!onlyLora || r.acceleration) &&
         (showAll || !supported || r.platformSupported) &&
         (kind !== "installed" || deployments.get(r.id)?.installed) &&
         [model.name, model.modelId, engineName(r)].some((text) =>
@@ -471,6 +475,60 @@ export function LocalModelsPanel({
     if (recipe.setup === "h3") setDialog("install");
     else setWizard(recipe);
   };
+
+  function accelerated(recipe: Selection) {
+    if (recipe.acceleration !== "available") return undefined;
+    const deployment = deployments.get(recipe.id);
+    if (
+      deployment?.state === "ready" ||
+      (deployment && deploymentBusy(deployment.state))
+    )
+      return deployment.accelerated ?? true;
+    return acceleration[recipe.id] ?? deployment?.accelerated ?? true;
+  }
+
+  function loraSwitch(recipe: Selection) {
+    if (!recipe.acceleration) return null;
+    const deployment = deployments.get(recipe.id);
+    const enabled = accelerated(recipe);
+    const missing = recipe.acceleration === "missing";
+    return (
+      <label
+        className="cw-lora"
+        title={t(missing ? "localModels.loraMissing" : "localModels.loraHint")}
+      >
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label={t("localModels.lora")}
+          checked={enabled ?? false}
+          disabled={
+            !recipe.platformSupported ||
+            missing ||
+            pending !== null ||
+            deployment?.state === "ready" ||
+            !!(deployment && deploymentBusy(deployment.state))
+          }
+          onChange={(event) =>
+            setAcceleration({
+              ...acceleration,
+              [recipe.id]: event.target.checked,
+            })
+          }
+        />
+        {t("localModels.lora")}
+        <small>
+          {t(
+            missing
+              ? "localModels.loraMissing"
+              : enabled
+                ? "localModels.fourSteps"
+                : "localModels.standardSteps",
+          )}
+        </small>
+      </label>
+    );
+  }
 
   function deviceSummary() {
     return (
@@ -600,6 +658,7 @@ export function LocalModelsPanel({
                 onClick={() => {
                   setQuery(engineName(engine));
                   setKind("all");
+                  setOnlyLora(false);
                   setShowAll(!engine.platformSupported);
                   setView("library");
                 }}
@@ -630,6 +689,7 @@ export function LocalModelsPanel({
               <h3>{t("localModels.deployTitle", { name: wizard.name })}</h3>
               <p>{t("localModels.wizardHint")}</p>
             </div>
+            {loraSwitch(wizard)}
           </header>
           {deviceSummary()}
           <dl className="cw-local-facts">
@@ -693,7 +753,11 @@ export function LocalModelsPanel({
             {targetBusy ? (
               <button
                 className="cw-settings-button"
-                disabled={pending !== null || target.state === "stopping"}
+                disabled={
+                  !wizard.actions.includes("stop") ||
+                  pending !== null ||
+                  target.state === "stopping"
+                }
                 onClick={() =>
                   void operate(wizard.id, () =>
                     client.execute(wizard.id, "stop", target!.id),
@@ -712,10 +776,19 @@ export function LocalModelsPanel({
             ) : (
               <button
                 className="cw-settings-button cw-settings-button-primary"
-                disabled={!supported || pending !== null}
+                disabled={
+                  !wizard.platformSupported ||
+                  !wizard.actions.includes(setupAction) ||
+                  pending !== null
+                }
                 onClick={() =>
                   void operate(wizard.id, () =>
-                    client.execute(wizard.id, "deploy"),
+                    client.execute(
+                      wizard.id,
+                      setupAction,
+                      target?.installed ? target.id : undefined,
+                      accelerated(wizard),
+                    ),
                   )
                 }
               >
@@ -744,6 +817,7 @@ export function LocalModelsPanel({
                 onClick={() => {
                   setView("library");
                   setKind("all");
+                  setOnlyLora(false);
                   setQuery("");
                 }}
               >
@@ -766,6 +840,16 @@ export function LocalModelsPanel({
                   </button>
                 ))}
               </nav>
+              {recipes.some((r) => r.acceleration) && (
+                <label className="cw-library-compat">
+                  <input
+                    type="checkbox"
+                    checked={onlyLora}
+                    onChange={(event) => setOnlyLora(event.target.checked)}
+                  />
+                  {t("localModels.filterLora")}
+                </label>
+              )}
               {supported && recipes.some((r) => !r.platformSupported) && (
                 <label className="cw-library-compat">
                   <input
@@ -825,7 +909,10 @@ export function LocalModelsPanel({
               const busy = deployment && deploymentBusy(deployment.state);
               const logDirectory = snapshot.directories?.[recipe.engine]?.logs;
               return (
-                <article className="cw-local-card" key={recipe.modelId}>
+                <article
+                  className="cw-local-card"
+                  key={managing ? recipe.id : recipe.modelId}
+                >
                   <div className="cw-local-card-heading">
                     <span
                       className="cw-omni-model-icon"
@@ -866,12 +953,14 @@ export function LocalModelsPanel({
                         {t("localModels.experimental")}
                       </span>
                     )}
+                    {(managing || list) && loraSwitch(recipe)}
                     {!recipe.platformSupported && (
                       <p>
                         {recipe.requirement || t("localModels.unavailable")}
                       </p>
                     )}
                   </div>
+                  {!managing && !list && loraSwitch(recipe)}
                   <div className="cw-local-card-status" role="status">
                     <span data-ready={deployment?.state === "ready"}>
                       {deployment
@@ -905,7 +994,13 @@ export function LocalModelsPanel({
                     deployment.state === "stopped" ? (
                       <button
                         className="cw-settings-button cw-settings-button-primary"
-                        disabled={!recipe.platformSupported || pending !== null}
+                        disabled={
+                          !recipe.platformSupported ||
+                          !recipe.actions.includes(
+                            deployment?.installed ? "start" : "deploy",
+                          ) ||
+                          pending !== null
+                        }
                         onClick={() =>
                           (managing || recipe.setup === "h3") &&
                           deployment?.installed
@@ -914,6 +1009,7 @@ export function LocalModelsPanel({
                                   recipe.id,
                                   "start",
                                   deployment.id,
+                                  accelerated(recipe),
                                 ),
                               )
                             : open(recipe)
@@ -927,7 +1023,8 @@ export function LocalModelsPanel({
                               : "localModels.setUp",
                         )}
                       </button>
-                    ) : recipe.setup === "h3" && busy ? null : (
+                    ) : !recipe.actions.includes("stop") ||
+                      (recipe.setup === "h3" && busy) ? null : (
                       <button
                         className="cw-settings-button"
                         disabled={
@@ -947,6 +1044,7 @@ export function LocalModelsPanel({
                       </button>
                     )}
                     {managing &&
+                      recipe.actions.includes("restart") &&
                       deployment &&
                       (deployment.state === "ready" ||
                         deployment.state === "running") && (
@@ -985,19 +1083,21 @@ export function LocalModelsPanel({
                         {t("localModels.details")}
                       </button>
                     )}
-                    {deployment && !busy && (
-                      <button
-                        className="cw-settings-button cw-settings-button-quiet"
-                        disabled={pending !== null}
-                        onClick={() =>
-                          recipe.setup === "h3"
-                            ? setDialog("remove")
-                            : setRemoving(deployment.id)
-                        }
-                      >
-                        {t("localModels.remove")}
-                      </button>
-                    )}
+                    {deployment &&
+                      !busy &&
+                      recipe.actions.includes("remove") && (
+                        <button
+                          className="cw-settings-button cw-settings-button-quiet"
+                          disabled={pending !== null}
+                          onClick={() =>
+                            recipe.setup === "h3"
+                              ? setDialog("remove")
+                              : setRemoving(deployment.id)
+                          }
+                        >
+                          {t("localModels.remove")}
+                        </button>
+                      )}
                   </div>
                   {managing && logId === recipe.id && logDirectory && (
                     <StoragePath

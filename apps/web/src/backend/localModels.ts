@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, json, request } from "./api.ts";
 
+export type LocalAction = "deploy" | "start" | "stop" | "restart" | "remove";
 export type DeploymentState =
   | "preparing"
   | "downloading"
@@ -26,7 +27,9 @@ export interface LibraryModel {
   kind: LocalRecipe["kind"];
   recipes: {
     id: string;
+    acceleration?: "available" | "missing";
     capabilities: string[];
+    actions: LocalAction[];
     engine: string;
     setup: string;
     requirement: string;
@@ -40,6 +43,7 @@ export interface LibraryModel {
   }[];
 }
 export interface LocalDeployment {
+  accelerated?: boolean | null;
   id: string;
   recipeId: string;
   configId: string | null;
@@ -162,12 +166,13 @@ export function useLocalModels(onCatalogChanged: () => Promise<void>) {
     watchLibrary,
     execute: (
       recipe: string,
-      action: "deploy" | "start" | "stop" | "restart" | "remove",
+      action: LocalAction,
       deploymentId?: string,
+      accelerated?: boolean,
     ) =>
       act(
         "/local-models/recipes/" + encodeURIComponent(recipe) + "/actions",
-        json("POST", { action, deploymentId }),
+        json("POST", { action, deploymentId, accelerated }),
       ),
     error,
     refresh,

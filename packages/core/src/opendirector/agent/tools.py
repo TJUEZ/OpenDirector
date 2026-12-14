@@ -1,6 +1,5 @@
 """Business commands shared by every agent runtime."""
 import asyncio
-from opendirector.application.providers.model_availability import ModelAvailability
 import difflib
 import errno
 from hashlib import sha256
@@ -13,6 +12,8 @@ from uuid import UUID, uuid5
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import to_jsonable_python
 from opendirector.agent.command_help import COMMANDS, EXCLUDED, command_help
+from opendirector.application.providers.local_engines import DeploymentControl
+from opendirector.application.providers.model_availability import ModelAvailability
 from opendirector.domain.creation.base import agent_command_id
 from opendirector.application.creation.creation_artifacts import publish_artifact
 from opendirector.application.library.creation_assets import CreationAssets
@@ -27,6 +28,7 @@ from opendirector.domain.creation.base import ObjectVersion
 from opendirector.domain.creation.commands import Query, COMMAND_MODELS, parse_command
 from opendirector.domain.creation.models import ModelSnapshot
 from opendirector.domain.projects import ProjectError
+from opendirector.domain.providers.local_models import local_error
 from opendirector.domain.voices import VOICE_CREATE_TEXT_LIMITS
 from opendirector.infrastructure.creation_projects import directory
 from opendirector.infrastructure.local_projects import child
@@ -156,6 +158,12 @@ def tools() -> list[dict]:
                          }, 'additionalProperties': False}),
               tool_schema('read', 'Read a discovered skill file/resource, or text asset via asset:<UUID>. No scripts.',
                          {'type': 'object', 'properties': {'path': {'type': 'string'}}, 'required': ['path'], 'additionalProperties': False})]
+    result.append(tool_schema('local_models', 'List local model recipes, platform support and installed deployments. '
+        'Use the recipe and deployment IDs together. A running service may still need model loading.',
+        {'type': 'object', 'properties': {}, 'additionalProperties': False}))
+    result.append(tool_schema('local_model_control', 'Start or stop an installed local deployment when requested. '
+        'Read local_models again to check readiness. Installation and removal require user action in Settings.',
+        DeploymentControl.model_json_schema()))
     result.append(tool_schema('model_availability', 'Read current model operation availability without network access. '
         'Set refresh=true to query declarations without inference. Manual refresh requires explicit configIds. '
         'Unknown preserves manual configuration; unavailable blocks only new matching operations.',
@@ -189,14 +197,15 @@ def tools() -> list[dict]:
                                'required': ['type', 'payload'], 'additionalProperties': False}))
     result.append(tool_schema('audio_transcribe',
         'Transcribe one registered audio or video recording with a speech recognition model. '
-        'Returns a durable task with text and timestamped speaker segments; inspect with transcription_task '
+        'Qwen3-ASR-0.6B saves text only. MOSS-Transcribe-Diarize also saves timestamped speaker segments. '
+        'Inspect the returned task with transcription_task '
         'and publish explicitly after success. This is separate from speech generation.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'sourceAssetId': {'type': 'string', 'format': 'uuid'},
          'modelConfigId': {'type': 'string', 'format': 'uuid'}},
          'required': ['taskId', 'sourceAssetId'], 'additionalProperties': False}))
     result.append(tool_schema('transcription_task',
-        'Inspect, request cancellation, or publish a successful transcript and its segments as new canvas nodes. '
+        'Inspect, request cancellation, or publish a successful transcript and any available segments to the canvas. '
         'Reuse the original task ID.',
         {'type': 'object', 'properties': {'taskId': {'type': 'string', 'format': 'uuid'},
          'action': {'type': 'string', 'enum': ['get', 'cancel', 'publish']}},
@@ -802,6 +811,13 @@ class AgentTools:
             project_value = projected.model_dump(mode='json') if hasattr(projected, 'model_dump') else to_jsonable_python(projected)
             return {'project': project_value, 'models': self.availability.catalog(), 'commands': list(COMMANDS),
                 'commandMetadata': {kind: {'description': model.__doc__} for kind, model in COMMANDS.items()}}
+        if name in {'local_models', 'local_model_control'}:
+            engines = self.generation.local_engines if self.generation is not None else None
+            if engines is None:
+                raise local_error('local_model_recipe', 409)
+            if name == 'local_models':
+                return await engines.inventory()
+            return await engines.control(DeploymentControl.model_validate(arguments))
         if name == 'model_availability':
             refresh = TypeAdapter(bool).validate_python(arguments.get('refresh', False), strict=True)
             manual = TypeAdapter(bool).validate_python(arguments.get('manual', False), strict=True)

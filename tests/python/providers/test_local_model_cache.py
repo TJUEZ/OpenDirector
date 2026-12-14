@@ -1,10 +1,13 @@
 import asyncio
 import copy
+import hashlib
 import json
+import runpy
 from pathlib import Path
 import stat
 import sys
 from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -132,6 +135,8 @@ def test_launch_pins_codec_snapshot_in_configured_hf_cache(tmp_path, monkeypatch
 
     asyncio.run(run())
     args = captured['args']
+    assert 'vllm_omni.entrypoints.cli.main' in args
+    assert '--worker-cls' not in args
     assert args.count('--hf-overrides') == 1
     overrides = json.loads(args[args.index('--hf-overrides') + 1])
     assert overrides['audio_tokenizer_pretrained_name_or_path'] == str(codec)
@@ -192,3 +197,115 @@ def test_old_private_snapshot_is_rejected_without_moving_or_deleting_it(tmp_path
     asyncio.run(run())
     assert weights.read_bytes() == b'existing-weights'
     assert not backend.cache.exists()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('recipe_id,metal_backend', [('moss-transcribe-diarize', 'mps'), ('qwen3-asr-0.6b', 'mlx')])
+async def test_asr_launch_uses_metal_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                             recipe_id: str, metal_backend: str) -> None:
+    backend = local_inference.LocalInferenceBackend(tmp_path)
+    backend.open()
+    backend.python = Path(sys.executable)
+    recipe = next(item for item in load_catalog()['models'] if item['id'] == recipe_id)
+    snapshot = backend.cache / ('models--' + recipe['modelId'].replace('/', '--')) / 'snapshots' / recipe['revision']
+    snapshot.mkdir(parents=True)
+    captured = []
+
+    async def launch(*args: str, env: dict[str, str], **kwargs: object) -> SimpleNamespace:
+        assert env['VLLM_METAL_BACKEND'] == metal_backend
+        assert env['HF_HUB_OFFLINE'] == '1'
+        captured.extend(args)
+        stdout = asyncio.StreamReader()
+        stdout.feed_data(b'{"childPid":12345}\n')
+        return SimpleNamespace(stdout=stdout)
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', launch)
+    try:
+        process = await backend.launch(recipe, snapshot)
+        process.log.close()
+    finally:
+        await backend.close()
+    command = captured[captured.index('serve') + 1:]
+    assert command[1:3] == ['-I', '-B']
+    if metal_backend == 'mlx':
+        assert command[3:7] == ['-m', 'vllm.entrypoints.cli.main', 'serve', str(snapshot)]
+        assert command[command.index('--served-model-name') + 1] == 'Qwen/Qwen3-ASR-0.6B'
+        return
+    assert Path(command[3]).is_file()
+    assert command[4:6] == ['serve', str(snapshot)]
+    assert command[command.index('--max-model-len') + 1] == '16384'
+    assert command[command.index('--kv-cache-memory-bytes') + 1] == str(2 << 30)
+    assert '--no-async-scheduling' in command and '--no-enable-prefix-caching' in command
+    monkeypatch.setattr(sys, 'argv', command[3:])
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    entry = SimpleNamespace(main=lambda: None)
+    monkeypatch.setitem(sys.modules, 'vllm_omni.entrypoints.cli.main', entry)
+    runpy.run_path(command[3], run_name='__main__')
+    assert sys.argv[-2:] == ['--worker-cls', 'opendirector_asr_worker.TranscriptionWorker']
+    assert str(Path(command[3]).resolve().parent) in sys.path
+
+
+def test_asr_waits_for_mps_before_sampling_and_readback(monkeypatch: pytest.MonkeyPatch) -> None:
+    events = []
+    device = SimpleNamespace(synchronize=lambda: events.append('sync'))
+    event = object()
+
+    class AsyncOutput:
+        copy_event = event
+
+    class Worker:
+        def sample_tokens(self, grammar: object) -> object:
+            events.append('sample')
+            return grammar
+
+    for module, values in {
+        'torch': dict(mps=device),
+        'vllm.v1.worker.gpu.async_utils': dict(AsyncOutput=AsyncOutput),
+        'vllm_metal.pytorch_backend.worker': dict(MPSWorker=Worker),
+    }.items():
+        monkeypatch.setitem(sys.modules, module, SimpleNamespace(**values))
+    path = local_inference.WORKER.parent / 'local_asr' / 'opendirector_asr_worker.py'
+    worker = runpy.run_path(str(path))['TranscriptionWorker']()
+    result = worker.sample_tokens(AsyncOutput())
+    assert result.recorded_copy_event is event
+    result.copy_event.synchronize()
+    assert events == ['sync', 'sample', 'sync']
+    assert worker.sample_tokens(None) is None
+
+
+def test_moss_worker_checks_adapter_bytes_before_deserializing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / 'adapter.safetensors'
+    expected = b'base'
+    path.write_bytes(b'sft!')
+    digest = hashlib.sha256(expected).hexdigest()
+    load = Mock(side_effect=EOFError)
+
+    class Pipeline:
+        transformer = object()
+        load_weights = Mock()
+
+    moss = SimpleNamespace(MOSSImagePipeline=Pipeline, get_mossimage_post_process_func=None,
+                           get_mossimage_pre_process_func=None)
+    worker = local_inference.WORKER.parent / 'local_moss_image' / 'serve.py'
+    monkeypatch.setattr(sys, 'argv', [str(worker), str(path), digest, 'serve', 'snapshot'])
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    with patch.dict(sys.modules, {
+        'torch': SimpleNamespace(nn=SimpleNamespace(Module=object)),
+        'torch.nn.functional': SimpleNamespace(linear=None),
+        'safetensors.torch': SimpleNamespace(load=load),
+        'vllm.logger': SimpleNamespace(init_logger=Mock()),
+        'vllm_omni.diffusion.models.mossimage': SimpleNamespace(pipeline_mossimage=moss),
+        'vllm_omni.diffusion.models.mossimage.pipeline_mossimage': moss,
+        'vllm_omni.diffusion.registry': SimpleNamespace(register_diffusion_model=Mock()),
+        'vllm_omni.entrypoints.cli.main': SimpleNamespace(main=Mock()),
+    }):
+        pipeline = runpy.run_path(str(worker), run_name='__main__')['DistilledPipeline']
+        assert sys.argv[1:] == ['serve', 'snapshot']
+        instance = pipeline.__new__(pipeline)
+        with pytest.raises(ValueError, match='SHA-256'):
+            instance.load_weights([])
+        load.assert_not_called()
+        path.write_bytes(expected)
+        with pytest.raises(EOFError):
+            instance.load_weights([])
+        load.assert_called_once_with(expected)
