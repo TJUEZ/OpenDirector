@@ -267,7 +267,7 @@ export function AssistantPanel({
     const active = document.activeElement;
     // Loading a default-open chat must not dismiss a project menu or rename.
     // An explicit open retains focus intent until the user chooses another control.
-    if (!active?.closest('[aria-modal="true"]') &&
+    if (!active?.closest('[aria-modal="true"], .cw-assistant-resizer') &&
         (active === document.body || active?.closest("#canvas-assistant") ||
          active === openFocusTarget.current))
       editor.current?.focus();
@@ -952,6 +952,7 @@ export function AssistantPanel({
               includeAgent={false}
               models={catalog.models}
               selections={value.modelSelections}
+              onStartLocal={catalog.localModels.start}
               disabled={readOnly || !chat.loaded || !catalog.connected}
               onChange={chat.selectMediaModel}
               onConfigure={onOpenSettings}

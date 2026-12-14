@@ -55,6 +55,8 @@ jobs:
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
       - name: Build and smoke-test DMG
+        env:
+          OPENDIRECTOR_DESKTOP_SMOKE_CLIPBOARD: '1'
         run: |
           mount="$RUNNER_TEMP/desktop-mount"
           installer="$PWD/apps/desktop/installer/macos"
@@ -132,6 +134,8 @@ jobs:
           npm run pack:windows --prefix apps/desktop
           if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
       - name: Smoke-test installed application
+        env:
+          OPENDIRECTOR_DESKTOP_SMOKE_CLIPBOARD: '1'
         run: |
           $name = "OpenDirector-v$env:DESKTOP_VERSION-win-x64-unsigned.exe"
           $installer = Get-Item "apps/desktop/build/$name"

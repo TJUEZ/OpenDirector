@@ -34,7 +34,7 @@ def test_four_categories_survive_restart_without_exposing_secrets(api):
         response = client.post("/api/model-configs", json=payload(kind))
         assert response.status_code == 200
         assert "test-secret" not in response.text
-        assert set(response.json()) == {"id", "kind", "url", "modelId", "inputRules", "connectionType", "protocol", "authMode", "proxyMode", "videoAdapter", "videoCapabilities", "inputModalities"}
+        assert set(response.json()) == {"id", "kind", "url", "modelId", "inputRules", "connectionType", "protocol", "authMode", "proxyMode", "videoAdapter", "videoCapabilities", "inputModalities", "storageReady"}
         configs.append(response.json())
     assert len({item["id"] for item in configs}) == 5
     observed = client.get("/api/model-configs").json()
@@ -47,6 +47,18 @@ def test_four_categories_survive_restart_without_exposing_secrets(api):
     if os.name == "posix":
         assert path.stat().st_mode & 0o777 == 0o600
         assert path.parent.stat().st_mode & 0o777 == 0o700
+
+
+def test_model_catalog_reports_storage_readiness(api):
+    client, store = api
+    config = client.post("/api/model-configs", json=payload("audio")).json()
+    assert config["storageReady"] is False
+    assert client.get("/api/model-configs").json()[0]["storageReady"] is False
+    saved = client.post(f"/api/model-services/{config['id']}/storage", json={
+        "accessKey": "ak-test", "secretKey": "sk-test", "bucket": "bucket-test", "region": "region-test",
+    })
+    assert saved.status_code == 200, saved.text
+    assert client.get("/api/model-configs").json()[0]["storageReady"] is True
 
 
 def test_edit_preserves_blank_key_and_stable_id_then_delete(api):
@@ -154,7 +166,7 @@ def test_segmentation_protocol_serves_both_tools_without_generation(api, kind):
     assert saved['inputRules']['allowedKinds'] == [] and saved['inputRules']['videoModes'] == []
     assert ModelConfigs(store.repository).list() == [saved]
     public = ModelConfigPublic.model_validate(saved)
-    ModelSnapshot(modelConfigId=public.id, **public.model_dump(exclude={'id', 'providerId', 'authMode', 'videoCapabilities'}))
+    ModelSnapshot(modelConfigId=public.id, **public.model_dump(exclude={'id', 'providerId', 'authMode', 'videoCapabilities', 'storageReady'}))
     private = ModelConfigs(store.repository).resolve(saved['id'], kind)
     assert capabilities_of(private) == {'image.segment', 'video.matting'}
     with pytest.raises(ProjectError, match='视觉分割模型'):
@@ -631,6 +643,20 @@ def test_storage_settings_are_configured_through_the_api(api):
                           headers={'accept-language': 'en-US'})
     assert english.json()['detail'].startswith('Object storage needs an access key')
     assert client.post(f"/api/model-services/{uuid4()}/storage", json={}).status_code == 404
+
+
+def test_storage_values_are_rejected_when_http_headers_cannot_encode_them(api):
+    client, _ = api
+    created = client.post('/api/model-configs', json=payload('audio')).json()
+    path = f"/api/model-services/{created['id']}/storage"
+    for field, value in (('region', '北京'), ('bucket', 'bucket a'), ('accessKey', 'ak\tprobe')):
+        refused = client.post(path, json={'accessKey': 'ak-probe', 'secretKey': 'sk-probe',
+                                          'bucket': 'bucket-a', 'region': 'cn-beijing', field: value})
+        assert refused.status_code == 409 and refused.json()['code'] == 'model_storage_invalid'
+        assert client.get(path).json()['configured'] is False
+    saved = client.post(path, json={'accessKey': 'ak-probe', 'secretKey': 'sk-probe',
+                                    'bucket': 'bucket-a', 'region': 'cn-beijing'})
+    assert saved.status_code == 200 and saved.json()['configured'] is True
 
 
 def test_happywan_settings_reject_placeholder_workspace_on_save_and_edit(api):

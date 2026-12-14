@@ -93,6 +93,12 @@ import { NodeTaskPanel } from "../NodeTaskPanel";
 import { layoutGroup, orderNodesForCanvas, unstackSelection, type GroupLayout } from "../operations";
 
 import { ProjectSelector } from "../ProjectSelector";
+import {
+  appShortcutsAvailable,
+  shortcutAriaKeys,
+  shortcutKeys,
+} from "../shortcuts";
+import { useAppShortcuts } from "./useAppShortcuts";
 import "../settings.css";
 import type { SettingsModelKind } from "../../providers/ModelServiceForm";
 import { dismissModelSetup, needsFirstCanvasSetup } from "../../providers/ModelSetup";
@@ -626,6 +632,26 @@ export function WorkspaceView({ rt, editingState, editSession }: {
       runLayoutPending.current = false;
     }
   };
+  const [desktopSearchRequest, setDesktopSearchRequest] = useState(0);
+  useAppShortcuts({
+    enabled: ready && !switching && !help && !settingsOpen && !projectRenaming,
+    handlers: {
+      "new-project": createDesktopProject,
+      "switch-project": () => {
+        setDesktopSidebarOpen(true);
+        setDesktopSearchRequest((n) => n + 1);
+      },
+      settings: () => {
+        setSettingsCategory("general");
+        setSettingsOpen(true);
+      },
+      assistant: () => {
+        if (assistantOpen) setAssistantOpen(false);
+        else showAssistant();
+      },
+    },
+  });
+
   const [showSwitching, setShowSwitching] = useState(false);
   useEffect(() => {
     if (!switching) {
@@ -644,7 +670,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
     if (mode !== "canvas" || await requestCanvasEntry()) changeWorkspaceMode(mode);
   }} />;
 
-  const canvasItems = creationClient(doc.id).snapshot?.canvasItems;
+  const projectSnapshot = creationClient(doc.id).snapshot;
+  const canvasItems = projectSnapshot?.canvasItems;
   const selectedGroup = single?.type === "group" ? canvasItems?.find((item) => item.id === single.id) : undefined;
   const planNode = selectedGroup?.kind === "group" && selectedGroup.runPlanItemId
     ? doc.nodes.find((node) => node.type === "text" && node.id === selectedGroup.runPlanItemId)
@@ -962,6 +989,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         </div>
       </header>
       {desktop && <DesktopSidebar open={desktopSidebarOpen} currentId={doc.id}
+        searchRequest={desktopSearchRequest}
         switchingStatus={switchingStatus}
         disabled={!ready || switching || projectRenaming}
         onToggle={() => setDesktopSidebarOpen(value => !value)}
@@ -1333,9 +1361,11 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           projectId={doc.id}
           itemId={versionHistory.itemId}
           kind={doc.nodes.find((node) => node.id === versionHistory.itemId)?.data.kind}
+          title={doc.nodes.find((node) => node.id === versionHistory.itemId)?.data.title}
           readOnly={readOnly}
           anchor={versionHistory.anchor}
           preparation={versionHistory.preparation}
+          onRetrySave={versionHistory.retry}
           onClose={() => setVersionHistory(null)}
           exportPosition={() => {
             const nodes = historyRef.current.present.nodes;
@@ -1402,6 +1432,10 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           <IconButton
             name="settings"
             label={t("canvas.workspace.toolbar.settings")}
+            shortcut={appShortcutsAvailable() ? shortcutKeys("settings") : undefined}
+            ariaKeyshortcuts={
+              appShortcutsAvailable() ? shortcutAriaKeys("settings") : undefined
+            }
             active={settingsOpen}
             onClick={() => {
               setZoomMenu(false);
@@ -1414,7 +1448,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           <IconButton
             name={hand ? "hand" : "pointer"}
             label={hand ? t("canvas.workspace.toolbar.selectTool") : t("canvas.workspace.toolbar.handTool")}
-            shortcut={hand ? "V" : "H"}
+            shortcut={shortcutKeys(hand ? "select-tool" : "hand-tool")}
             tooltipDelay={0}
             highlighted
             onClick={() => changeTool(!hand)}
@@ -1448,7 +1482,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           <IconButton
             name="undo"
             label={t("canvas.workspace.toolbar.undo")}
-            shortcut={navigator.platform.includes("Mac") ? "⌘ Z" : "Ctrl Z"}
+            shortcut={shortcutKeys("undo")}
+            ariaKeyshortcuts={shortcutAriaKeys("undo")}
             tooltipDelay={0}
             disabled={readOnly || !businessHistory.undo || historyReplaying}
             onClick={() => replayHistory()}
@@ -1456,9 +1491,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           <IconButton
             name="redo"
             label={t("canvas.workspace.toolbar.redo")}
-            shortcut={
-              navigator.platform.includes("Mac") ? "⌘ ⇧ Z" : "Ctrl Shift Z"
-            }
+            shortcut={shortcutKeys("redo")}
+            ariaKeyshortcuts={shortcutAriaKeys("redo")}
             tooltipDelay={0}
             disabled={readOnly || !businessHistory.redo || historyReplaying}
             onClick={() => replayHistory(true)}
@@ -1506,7 +1540,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               setZoomMenu(false);
             }}
           >
-            {t("canvas.workspace.toolbar.fitAll")} <kbd>⇧ 1</kbd>
+            {t("canvas.workspace.toolbar.fitAll")} <kbd>{shortcutKeys("fit")}</kbd>
           </button>
           <button
             onClick={() => {
@@ -1514,7 +1548,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
               setZoomMenu(false);
             }}
           >
-            {t("canvas.workspace.toolbar.fitSelection")} <kbd>⇧ 2</kbd>
+            {t("canvas.workspace.toolbar.fitSelection")} <kbd>{shortcutKeys("fit-selection")}</kbd>
           </button>
           {[0.5, 1, 2].map((z) => (
             <button
@@ -1534,11 +1568,17 @@ export function WorkspaceView({ rt, editingState, editSession }: {
         <IconButton
           name="help"
           label={t("canvas.workspace.toolbar.help")}
-          shortcut="?"
+          shortcut={shortcutKeys("help")}
+          ariaKeyshortcuts={shortcutAriaKeys("help")}
           onClick={() => setHelp(true)}
         />
-        <button
+        <TooltipButton
           className="cw-chat-button"
+          label={t("canvas.workspace.toolbar.chat")}
+          shortcut={appShortcutsAvailable() ? shortcutKeys("assistant") : undefined}
+          aria-keyshortcuts={
+            appShortcutsAvailable() ? shortcutAriaKeys("assistant") : undefined
+          }
           aria-controls="canvas-assistant"
           aria-expanded={assistantOpen}
           onClick={() =>
@@ -1546,7 +1586,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
           }
         >
           <CanvasIcon name="star" size={18} />{t("canvas.workspace.toolbar.chat")}
-        </button>
+        </TooltipButton>
       </div>
       {selectedEdges.length > 0 && selected.length === 0 && (
         <div
@@ -1934,7 +1974,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 }
                 onClose={closeAction}
               />
-            ) : actionNode.type === "video" ? (
+            ) : actionNode.type === "video" && activeAction.tool !== "audio-transcribe" ? (
               <VideoActionEditor
                 key={activeAction.token}
                 node={actionNode}
@@ -2140,14 +2180,6 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 imagePresets={imagePresetsFromFields(
                   toolCatalog.capabilities["image-presets"]?.fields,
                 )}
-                projectAssets={creationClient(doc.id).snapshot.assets.map(
-                  (asset) => ({
-                    id: asset.id,
-                    name: asset.name,
-                    kind: asset.kind,
-                    mimeType: asset.metadata.mimeType,
-                  }),
-                )}
                 pinnedPrecheck={pinnedPrecheckNodes({
                   node: composerNode,
                   incoming: composerIncoming,
@@ -2274,14 +2306,14 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 <CanvasIcon name="plus" size={16} />
                 <span>{t("canvas.workspace.menu.addDownstream")}</span>
               </button>
-              {menuButton(t("canvas.workspace.menu.copy"), "copy", copy, "⌘ C")}
-              {menuButton(t("canvas.workspace.menu.cut"), "copy", cut, "⌘ X")}
-              {menuButton(t("canvas.workspace.menu.paste"), "copy", () => void paste(menu.world), "⌘ V")}
-              {menuButton(t("canvas.workspace.selection.duplicate"), "copy", () => duplicate(), "⌘ D")}
+              {menuButton(t("canvas.workspace.menu.copy"), "copy", copy, shortcutKeys("copy"))}
+              {menuButton(t("canvas.workspace.menu.cut"), "copy", cut, shortcutKeys("cut"))}
+              {menuButton(t("canvas.workspace.menu.paste"), "copy", () => void paste(menu.world), shortcutKeys("paste"))}
+              {menuButton(t("canvas.workspace.selection.duplicate"), "copy", () => duplicate(), shortcutKeys("duplicate"))}
               <hr />
-              {menuButton(t("canvas.workspace.selection.group"), "group", group, "⌘ G")}
+              {menuButton(t("canvas.workspace.selection.group"), "group", group, shortcutKeys("group"))}
               {selected.length > 1 && menuButton(t("canvas.workspace.kind.stack"), "stack", stack)}
-              {menuButton(t("canvas.workspace.menu.ungroup"), "group", ungroup, "⌘ ⇧ G")}
+              {menuButton(t("canvas.workspace.menu.ungroup"), "group", ungroup, shortcutKeys("ungroup"))}
               {runLayoutGroup && !lockedIds.has(runLayoutGroup.id) &&
                 menuButton(
                   t(Boolean(runLayoutGroup.autoLayout)
@@ -2353,7 +2385,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                   ),
                 )}
               <hr />
-              {menuButton(t("canvas.workspace.menu.delete"), "trash", removeSelected, "⌫")}
+              {menuButton(t("canvas.workspace.menu.delete"), "trash", removeSelected, shortcutKeys("delete"))}
             </>
           ) : (
             <CreationMenuContent
@@ -2458,7 +2490,7 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                 onClick={() => openFilePicker()}
               >
                 <CanvasIcon name="upload" />
-                {t("canvas.workspace.help.upload")}
+                {t("canvas.rail.uploadLocal")}
               </button>
               <h3>{t("canvas.workspace.panel.canvasAssets")}</h3>
               <div className="cw-asset-grid">
@@ -2686,8 +2718,8 @@ export function WorkspaceView({ rt, editingState, editSession }: {
                             "explicit",
                           );
                           adoptedIds.push(
-                            ...placed.outputs.map(
-                              (output) => output.canvasItemId,
+                            ...placed.outputs.flatMap(
+                              (output) => output.canvasItemId ?? [],
                             ),
                           );
                         }

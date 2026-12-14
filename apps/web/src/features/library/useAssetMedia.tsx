@@ -94,6 +94,40 @@ export function useAssetMedia(
     : { state: "failed", retry };
 }
 
+export function useAssetText(source: string | null | undefined): {
+  text?: string;
+  state: AssetMediaState;
+} {
+  const asset = parseAssetSource(source);
+  const [loaded, setLoaded] = useState<{
+    source: string;
+    text?: string;
+    failed?: boolean;
+  }>();
+  const projectId = asset?.projectId;
+  const assetId = asset?.assetId;
+  useEffect(() => {
+    if (!projectId || !assetId) return;
+    let cancelled = false;
+    creationClient(projectId)
+      .textContent(assetId)
+      .then((text) => {
+        if (!cancelled) setLoaded({ source: source!, text });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ source: source!, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [source, projectId, assetId]);
+  if (!asset) return { state: source ? "failed" : "ready" };
+  if (!loaded || loaded.source !== source) return { state: "loading" };
+  return loaded.failed
+    ? { state: "failed" }
+    : { text: loaded.text, state: "ready" };
+}
+
 type MediaTag = "img" | "video" | "audio";
 
 /** A media element whose source may be a saved asset. A failed read keeps the

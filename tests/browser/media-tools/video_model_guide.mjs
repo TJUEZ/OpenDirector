@@ -264,6 +264,7 @@ try {
   await button("Show canvas").click();
   await category("More").press("ArrowDown");
   await item("Extract audio").waitFor();
+  await button("Transcribe speech").waitFor();
   assert.ok(
     await toolbar.evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
   );

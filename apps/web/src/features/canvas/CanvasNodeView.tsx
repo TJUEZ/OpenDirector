@@ -203,6 +203,8 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
               playsInline
               preload="metadata"
               selected={selected}
+              subtitleSrc={data.subtitleSrc}
+              subtitleLanguage={data.subtitleLanguage}
               onClick={selectMedia}
               onDurationChange={(event) =>
                 actions?.metadata(id, {
@@ -230,6 +232,8 @@ function CanvasNodeContents({ id, data, selected }: NodeProps<CanvasFlowNode>) {
               playsInline
               preload="metadata"
               selected={selected}
+              subtitleSrc={data.subtitleSrc}
+              subtitleLanguage={data.subtitleLanguage}
               onClick={selectMedia}
               onDurationChange={(event) =>
                 actions?.metadata(id, {
