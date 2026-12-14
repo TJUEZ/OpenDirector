@@ -1,5 +1,5 @@
 /** Global library: every import creates independent canvas nodes. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { AssetsPanel } from "./AssetsPanel";
 import { SubjectsPanel } from "./SubjectsPanel";
@@ -58,13 +58,13 @@ export function AssetLibraryDialog({
     [reload, setReload] = useState(0);
   const busy = working || subjectBusy;
   const reset = useCallback(() => setSelected(new Set()), []);
-  useEffect(() => {
+  const restart = () => {
     reset();
     setNotice("");
     setItems([]);
     setCanvasItems([]);
     setLoading(true);
-  }, [tab, query, reset]);
+  };
   const toggle = useCallback(
     (entry: { id: string }) =>
       setSelected((current) => toggleSelection(current, entry.id)),
@@ -159,10 +159,7 @@ export function AssetLibraryDialog({
                 className={tab === entry.key ? "cw-lib-top-on" : undefined}
                 onClick={() => {
                   if (tab === entry.key) return;
-                  reset();
-                  setItems([]);
-                  setCanvasItems([]);
-                  setLoading(true);
+                  restart();
                   setTab(entry.key);
                 }}
               >
@@ -179,10 +176,7 @@ export function AssetLibraryDialog({
               value={query}
               disabled={busy}
               onChange={(event) => {
-                reset();
-                setItems([]);
-                setCanvasItems([]);
-                setLoading(true);
+                restart();
                 setQuery(event.target.value);
               }}
             />
