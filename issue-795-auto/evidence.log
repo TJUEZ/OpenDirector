@@ -1,0 +1,46 @@
+## worktree 4fa3a472706d61e0e1113af14b980bf9adb19ffd (+ uncommitted: 4 files)
+Darwin 25.6.0 arm64
+Apple M4
+/tmp/od795/p91/ffmpeg: ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers | hwaccels: videotoolbox  
+/tmp/od795/path/ffmpeg: ffmpeg version 6.1.1 Copyright (c) 2000-2023 the FFmpeg developers | hwaccels: videotoolbox  
+/tmp/od795/installed/OpenDirector.app/Contents/Resources/runtime/bin/ffmpeg: ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers | hwaccels: videotoolbox  
+## testsrc2.mp4 gray=False ffmpeg=/tmp/od795/p91/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/p91/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 60 frames
+off: 60 frames
+differing PNGs: 0
+## testsrc2.mp4 gray=False ffmpeg=/tmp/od795/path/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/path/ffmpeg (ffmpeg version 6.1.1 Copyright (c) 2000-2023 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 60 frames
+off: 60 frames
+differing PNGs: 0
+## testsrc2.mp4 gray=False ffmpeg=/tmp/od795/installed/OpenDirector.app/Contents/Resources/runtime/bin/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/installed/OpenDirector.app/Contents/Resources/runtime/bin/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 60 frames
+off: 60 frames
+differing PNGs: 0
+## real_crowd_run_2160p50.mp4 gray=False ffmpeg=/tmp/od795/p91/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/p91/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 50 frames
+off: 50 frames
+differing PNGs: 0
+## real_crowd_run_2160p50.mp4 gray=True ffmpeg=/tmp/od795/p91/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/p91/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 50 frames
+off: 50 frames
+differing PNGs: 0
+## real_park_joy_1080p50.mp4 gray=False ffmpeg=/tmp/od795/p91/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/p91/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 100 frames
+off: 100 frames
+differing PNGs: 0
+## real_park_joy_1080p50.mp4 gray=True ffmpeg=/tmp/od795/p91/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/p91/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 100 frames
+off: 100 frames
+differing PNGs: 0
+## real_crowd_run_2160p50.mp4 gray=False ffmpeg=/tmp/od795/installed/OpenDirector.app/Contents/Resources/runtime/bin/ffmpeg
+INFO opendirector.media.processing video decode: ffmpeg=/tmp/od795/installed/OpenDirector.app/Contents/Resources/runtime/bin/ffmpeg (ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers) requested=videotoolbox confirmed=videotoolbox
+unset: 50 frames
+off: 50 frames
+differing PNGs: 0

@@ -1,0 +1,585 @@
+FFFFFFFFFFFFFFFFFFFFFF................ss..                               [100%]
+=================================== FAILURES ===================================
+________ test_confirmed_hardware_frames_move_into_place_and_are_logged _________
+
+fake = <function fake.<locals>.install at 0x10bfcca40>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_confirmed_hardware_frames0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfaaa80>
+
+    def test_confirmed_hardware_frames_move_into_place_and_are_logged(fake, tmp_path, caplog):
+        ffmpeg = fake((0, 3, CONFIRMED + stats()))
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True]
+E       assert [False] == [True]
+E         
+E         At index 0 diff: False != True
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:95: AssertionError
+_________ test_ffmpeg_internal_fallback_with_a_clean_exit_is_used_once _________
+
+fake = <function fake.<locals>.install at 0x10b85e660>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_ffmpeg_internal_fallback_0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfdb890>
+
+    def test_ffmpeg_internal_fallback_with_a_clean_exit_is_used_once(fake, tmp_path, caplog):
+        ffmpeg = fake((0, 3, FELL_BACK + stats()))
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames', gray=True)
+>       assert hardware(ffmpeg) == [True]
+E       assert [False] == [True]
+E         
+E         At index 0 diff: False != True
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:108: AssertionError
+________________ test_unconfirmed_backend_is_logged_as_unknown _________________
+
+fake = <function fake.<locals>.install at 0x10bff6ac0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_unconfirmed_backend_is_lo0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfd9220>
+
+    def test_unconfirmed_backend_is_logged_as_unknown(fake, tmp_path, caplog):
+        fake((0, 3, graph('nv12') + stats()))
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert 'requested=videotoolbox confirmed=unknown' in caplog.text
+E       AssertionError: assert 'requested=videotoolbox confirmed=unknown' in ''
+E        +  where '' = <_pytest.logging.LogCaptureFixture object at 0x10bfd9220>.text
+
+tests/python/media_tools/test_hardware_decoding.py:117: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome0-hardware-failure] _
+
+fake = <function fake.<locals>.install at 0x10bff6b60>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfd9af0>
+outcome = (1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n')
+reason = 'hardware-failure'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome1-hardware-failure] _
+
+fake = <function fake.<locals>.install at 0x10bff6e80>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai1')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfd9a00>
+outcome = (1, 5, '[fatal] Device creation failed: -12.\n')
+reason = 'hardware-failure'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome2-decode-errors] _
+
+fake = <function fake.<locals>.install at 0x10bff7880>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai2')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfdb380>
+outcome = (0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n[graph 0 input from stream 0:0 @ 0x4] [verbos...0/1 sar:1/1\n[in#0 @ 0x2]   Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decoded; 4 decode errors;\n')
+reason = 'decode-errors'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome3-decode-errors] _
+
+fake = <function fake.<locals>.install at 0x10bff74c0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai3')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10c032c00>
+outcome = (0, 2, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n[graph 0 input from stream 0:0 @ 0x4] [verbose] w:64 h:48 pixfmt:nv12 tb:1/30 fr:30/1 sar:1/1\n[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n')
+reason = 'decode-errors'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome4-decode-errors] _
+
+fake = <function fake.<locals>.install at 0x10bff7240>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai4')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfdb3e0>
+outcome = (0, 3, '[h264 @ 0x1] [error] VideoToolbox malfunction.\n[h264 @ 0x1] [error] Failed setup for format videotoolbox_vld:...n returned error.\n[graph 0 input from stream 0:0 @ 0x4] [verbose] w:64 h:48 pixfmt:yuv420p tb:1/30 fr:30/1 sar:1/1\n')
+reason = 'decode-errors'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome5-input-format] _
+
+fake = <function fake.<locals>.install at 0x10bff6ca0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai5')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfdb920>
+outcome = (0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n[graph 0 input from stream 0:0 @ 0x4] [verbos...0/1 sar:1/1\n[in#0 @ 0x2]   Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decoded; 0 decode errors;\n')
+reason = 'input-format'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome6-input-format] _
+
+fake = <function fake.<locals>.install at 0x10bff7920>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai6')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfda7e0>
+outcome = (0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n[in#0 @ 0x2]   Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decoded; 0 decode errors;\n')
+reason = 'input-format'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_ test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome7-decode-errors] _
+
+fake = <function fake.<locals>.install at 0x10bff6980>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_recognised_hardware_fai7')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10bfd9130>
+outcome = (0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decode...0/1 sar:1/1\n[in#0 @ 0x2]   Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decoded; 4 decode errors;\n')
+reason = 'decode-errors'
+
+    @pytest.mark.parametrize('outcome, reason', [
+        ((1, 5, '[h264 @ 0x1] [error] hardware accelerator failed to decode picture\n[fatal] Conversion failed!\n'), 'hardware-failure'),
+        ((1, 5, '[fatal] Device creation failed: -12.\n'), 'hardware-failure'),
+        ((0, 5, CONFIRMED + stats(errors=4)), 'decode-errors'),
+        ((0, 2, CONFIRMED + '[h264 @ 0x1] [error] corrupted macroblock 3 4 (total_coeff=-1)\n'), 'decode-errors'),
+        ((0, 3, FELL_BACK), 'decode-errors'),
+        ((0, 5, CONFIRMED + graph('nv24') + stats()), 'input-format'),
+        ((0, 5, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n' + stats()), 'input-format'),
+        ((0, 5, '[in#0 @ 0x2] [info]     comment         : Input stream #0:0 (video): 3 packets read (9 bytes); '
+              '3 frames decoded; 0 decode errors;\n' + CONFIRMED + stats(errors=4)), 'decode-errors'),
+    ])
+    def test_a_recognised_hardware_failure_retries_software_once_without_partial_output(fake, tmp_path, caplog, outcome, reason):
+        ffmpeg = fake(outcome)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            frames = media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True, False]
+E       assert [False] == [True, False]
+E         
+E         At index 0 diff: False != True
+E         Right contains one more item: False
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:135: AssertionError
+_________ test_other_failures_keep_the_software_error_without_a_retry __________
+
+fake = <function fake.<locals>.install at 0x10c0084a0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_other_failures_keep_the_s0')
+
+    def test_other_failures_keep_the_software_error_without_a_retry(fake, tmp_path):
+        ffmpeg = fake((1, 1, '[in#0 @ 0x2] [error] Error opening input: Invalid data found when processing input\n'
+                             '[fatal] Error opening input files: Invalid data found when processing input\n'))
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:144: Failed
+_ test_an_output_error_naming_the_attempt_directory_is_not_a_hardware_failure __
+
+fake = <function fake.<locals>.install at 0x10c008540>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_an_output_error_naming_th0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c032990>
+
+    def test_an_output_error_naming_the_attempt_directory_is_not_a_hardware_failure(fake, tmp_path, monkeypatch):
+        source = tmp_path / 'videotoolbox-hwaccel.mp4'
+        ffmpeg = fake()
+        def failing(arguments, **options):
+            if '-hwaccel' in arguments:
+                ffmpeg.decodes.append(arguments)
+                out = Path(arguments[-1]).parent
+                log = f'[fatal] Error opening input {source}\n[image2 @ 0x3] [error] Could not open file : {out}/00001.png\n'
+                return subprocess.CompletedProcess(arguments, 1, b'', log.encode())
+            return FakeFFmpeg.__call__(ffmpeg, arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', failing)
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:162: Failed
+_______________ test_a_failed_capability_probe_is_not_remembered _______________
+
+fake = <function fake.<locals>.install at 0x10c008cc0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_failed_capability_probe0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10c033890>
+
+    def test_a_failed_capability_probe_is_not_remembered(fake, tmp_path, caplog):
+        ffmpeg = fake((0, 3, CONFIRMED + stats()), probe_fails=1)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            media.frames_of(tmp_path / 'in.mp4', tmp_path / 'first')
+            media.frames_of(tmp_path / 'in.mp4', tmp_path / 'second')
+>       assert 'confirmed=software reason=ffmpeg-probe' in caplog.text
+E       AssertionError: assert 'confirmed=software reason=ffmpeg-probe' in ''
+E        +  where '' = <_pytest.logging.LogCaptureFixture object at 0x10c033890>.text
+
+tests/python/media_tools/test_hardware_decoding.py:174: AssertionError
+_____ test_a_hardware_timeout_keeps_the_timeout_and_removes_partial_output _____
+
+fake = <function fake.<locals>.install at 0x10c0098a0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_hardware_timeout_keeps_0')
+
+    def test_a_hardware_timeout_keeps_the_timeout_and_removes_partial_output(fake, tmp_path):
+        ffmpeg = fake(('timeout', 2, ''))
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:180: Failed
+_____________ test_the_software_retry_shares_the_original_deadline _____________
+
+fake = <function fake.<locals>.install at 0x10c008720>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_the_software_retry_shares0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c031dc0>
+
+    def test_the_software_retry_shares_the_original_deadline(fake, tmp_path, monkeypatch):
+        now = [100.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake((1, 0, '[fatal] Device creation failed: -12.\n'))
+        def slow(arguments, **options):
+            if '-hwaccel' in arguments:
+                now[0] += 900.5
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', slow)
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:195: Failed
+_ test_capability_and_stream_probes_spend_the_same_deadline[spent0-outcomes0-limits0] _
+
+fake = <function fake.<locals>.install at 0x10c009940>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_capability_and_stream_pro0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c031d60>
+spent = {'-version': 10.0}, outcomes = [], limits = [10, 890]
+
+    @pytest.mark.parametrize('spent, outcomes, limits', [
+        ({'-version': 10.0}, [], [10, 890]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 60.0}, [], [10, 10, 60, 822]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0}, [(0, 3, CONFIRMED + stats())], [10, 10, 60, 881]),
+    ])
+    def test_capability_and_stream_probes_spend_the_same_deadline(fake, tmp_path, monkeypatch, spent, outcomes, limits):
+        now = [0.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake(*outcomes)
+        probes = []
+        def slow(arguments, **options):
+            step = next((key for key in spent if key in arguments), None)
+            if step is not None:
+                probes.append(options['timeout'])
+                now[0] += spent[step]
+                if spent[step] >= options['timeout']:
+                    raise subprocess.TimeoutExpired(arguments, options['timeout'])
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', slow)
+        media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert probes + ffmpeg.timeouts == limits
+E       assert [900] == [10, 890]
+E         
+E         At index 0 diff: 900 != 10
+E         Right contains one more item: 890
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:220: AssertionError
+_ test_capability_and_stream_probes_spend_the_same_deadline[spent1-outcomes1-limits1] _
+
+fake = <function fake.<locals>.install at 0x10c0085e0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_capability_and_stream_pro1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c033620>
+spent = {'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 60.0}, outcomes = []
+limits = [10, 10, 60, 822]
+
+    @pytest.mark.parametrize('spent, outcomes, limits', [
+        ({'-version': 10.0}, [], [10, 890]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 60.0}, [], [10, 10, 60, 822]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0}, [(0, 3, CONFIRMED + stats())], [10, 10, 60, 881]),
+    ])
+    def test_capability_and_stream_probes_spend_the_same_deadline(fake, tmp_path, monkeypatch, spent, outcomes, limits):
+        now = [0.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake(*outcomes)
+        probes = []
+        def slow(arguments, **options):
+            step = next((key for key in spent if key in arguments), None)
+            if step is not None:
+                probes.append(options['timeout'])
+                now[0] += spent[step]
+                if spent[step] >= options['timeout']:
+                    raise subprocess.TimeoutExpired(arguments, options['timeout'])
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', slow)
+        media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert probes + ffmpeg.timeouts == limits
+E       assert [900] == [10, 10, 60, 822]
+E         
+E         At index 0 diff: 900 != 10
+E         Right contains 3 more items, first extra item: 10
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:220: AssertionError
+_ test_capability_and_stream_probes_spend_the_same_deadline[spent2-outcomes2-limits2] _
+
+fake = <function fake.<locals>.install at 0x10c009260>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_capability_and_stream_pro2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c060ad0>
+spent = {'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0}
+outcomes = [(0, 3, '[h264 @ 0x1] Reinit context to 64x48, pix_fmt: videotoolbox_vld\n[graph 0 input from stream 0:0 @ 0x4] [verbo.../1 sar:1/1\n[in#0 @ 0x2]   Input stream #0:0 (video): 3 packets read (9 bytes); 3 frames decoded; 0 decode errors;\n')]
+limits = [10, 10, 60, 881]
+
+    @pytest.mark.parametrize('spent, outcomes, limits', [
+        ({'-version': 10.0}, [], [10, 890]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 60.0}, [], [10, 10, 60, 822]),
+        ({'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0}, [(0, 3, CONFIRMED + stats())], [10, 10, 60, 881]),
+    ])
+    def test_capability_and_stream_probes_spend_the_same_deadline(fake, tmp_path, monkeypatch, spent, outcomes, limits):
+        now = [0.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake(*outcomes)
+        probes = []
+        def slow(arguments, **options):
+            step = next((key for key in spent if key in arguments), None)
+            if step is not None:
+                probes.append(options['timeout'])
+                now[0] += spent[step]
+                if spent[step] >= options['timeout']:
+                    raise subprocess.TimeoutExpired(arguments, options['timeout'])
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', slow)
+        media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert probes + ffmpeg.timeouts == limits
+E       assert [900] == [10, 10, 60, 881]
+E         
+E         At index 0 diff: 900 != 10
+E         Right contains 3 more items, first extra item: 10
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:220: AssertionError
+_______ test_probes_that_exhaust_the_deadline_time_out_without_decoding ________
+
+fake = <function fake.<locals>.install at 0x10c00a200>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_probes_that_exhaust_the_d0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c033ad0>
+
+    def test_probes_that_exhaust_the_deadline_time_out_without_decoding(fake, tmp_path, monkeypatch):
+        now = [0.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake()
+        def stalled(arguments, **options):
+            if arguments[0] == 'ffprobe':
+                now[0] += 900
+                raise subprocess.TimeoutExpired(arguments, options['timeout'])
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', stalled)
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:234: Failed
+____________ test_a_cold_frame_sync_probe_spends_the_same_deadline _____________
+
+fake = <function fake.<locals>.install at 0x10c00b4c0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_a_cold_frame_sync_probe_s0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c0308c0>
+
+    def test_a_cold_frame_sync_probe_spends_the_same_deadline(fake, tmp_path, monkeypatch):
+        now = [0.0]
+        monkeypatch.setattr(media.time, 'monotonic', lambda: now[0])
+        ffmpeg = fake()
+        spent, limits = {'-version': 9.0, '-hwaccels': 9.0, 'ffprobe': 1.0, '-h': 5.0}, []
+        def slow(arguments, **options):
+            step = next(key for key in (*spent, None) if key is None or key in arguments)
+            if step is not None:
+                limits.append(options['timeout'])
+                now[0] += spent[step]
+                if spent[step] >= options['timeout']:
+                    raise subprocess.TimeoutExpired(arguments, options['timeout'])
+            return ffmpeg(arguments, **options)
+        monkeypatch.setattr(media.subprocess, 'run', slow)
+        folder = tmp_path / 'frames'
+        folder.mkdir()
+>       with pytest.raises(ProjectError) as error:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE ProjectError
+
+tests/python/media_tools/test_hardware_decoding.py:256: Failed
+___ test_hardware_decoding_is_tried_when_the_setting_is_unset_or_auto[None] ____
+
+fake = <function fake.<locals>.install at 0x10c00ade0>
+tmp_path = PosixPath('/private/var/folders/ym/xch0swbx0yjg76bjsc_l0p6r0000gn/T/pytest-of-wzx/pytest-251/test_hardware_decoding_is_trie0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10c0324e0>
+caplog = <_pytest.logging.LogCaptureFixture object at 0x10c032030>
+setting = None
+
+    @pytest.mark.parametrize('setting', [None, 'auto', ' AUTO '])
+    def test_hardware_decoding_is_tried_when_the_setting_is_unset_or_auto(fake, tmp_path, monkeypatch, caplog, setting):
+        ffmpeg = fake((0, 3, CONFIRMED + stats()))
+        if setting is not None:
+            monkeypatch.setenv(media.HWACCEL_SETTING, setting)
+        with caplog.at_level(logging.INFO, logger=media.__name__):
+            media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
+>       assert hardware(ffmpeg) == [True]
+E       assert [False] == [True]
+E         
+E         At index 0 diff: False != True
+E         Use -v to get more diff
+
+tests/python/media_tools/test_hardware_decoding.py:269: AssertionError
+=========================== short test summary info ============================
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_confirmed_hardware_frames_move_into_place_and_are_logged
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_ffmpeg_internal_fallback_with_a_clean_exit_is_used_once
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_unconfirmed_backend_is_logged_as_unknown
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome0-hardware-failure]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome1-hardware-failure]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome2-decode-errors]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome3-decode-errors]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome4-decode-errors]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome5-input-format]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome6-input-format]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_recognised_hardware_failure_retries_software_once_without_partial_output[outcome7-decode-errors]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_other_failures_keep_the_software_error_without_a_retry
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_an_output_error_naming_the_attempt_directory_is_not_a_hardware_failure
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_failed_capability_probe_is_not_remembered
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_hardware_timeout_keeps_the_timeout_and_removes_partial_output
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_the_software_retry_shares_the_original_deadline
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_capability_and_stream_probes_spend_the_same_deadline[spent0-outcomes0-limits0]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_capability_and_stream_probes_spend_the_same_deadline[spent1-outcomes1-limits1]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_capability_and_stream_probes_spend_the_same_deadline[spent2-outcomes2-limits2]
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_probes_that_exhaust_the_deadline_time_out_without_decoding
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_a_cold_frame_sync_probe_spends_the_same_deadline
+FAILED tests/python/media_tools/test_hardware_decoding.py::test_hardware_decoding_is_tried_when_the_setting_is_unset_or_auto[None]
+SKIPPED [2] tests/python/media_tools/test_hardware_decoding.py:352: VideoToolbox did not decode bframes on this host:
+22 failed, 18 passed, 2 skipped in 2.33s
