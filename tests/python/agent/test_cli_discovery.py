@@ -43,6 +43,7 @@ def test_windows_codex_prefers_desktop_over_npm_shim(monkeypatch, tmp_path):
     ('linux', '.local/bin/codex'),
     ('linux', '.nvm/versions/node/v24/bin/codex'),
     ('darwin', 'Applications/Codex.app/Contents/Resources/codex'),
+    ('darwin', 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'),
 ])
 def test_common_installs_reach_shared_runtime(monkeypatch, tmp_path, platform, relative):
     binary = tmp_path / relative
@@ -57,6 +58,27 @@ def test_common_installs_reach_shared_runtime(monkeypatch, tmp_path, platform, r
     monkeypatch.setattr(discovery.os, 'access', lambda path, mode: path == binary)
     assert runtime.installation('codex') == str(binary)
     assert runtime.runtime_available('codex') is True
+
+
+def test_chatgpt_bundle_follows_user_bins(monkeypatch, tmp_path):
+    bundled = tmp_path / 'Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+    user_bin = tmp_path / '.local/bin/codex'
+    for binary in (bundled, user_bin):
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        binary.chmod(0o755)
+    codex_app = tmp_path / 'Applications/Codex.app/Contents/Resources/codex'
+    system_bundle = discovery.Path('/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex')
+    candidates = list(discovery.codex_candidates(tmp_path, 'darwin', {}))
+    order = [candidates.index(path) for path in (user_bin, codex_app, bundled, system_bundle)]
+    assert order == sorted(order)
+    monkeypatch.setattr(discovery.sys, 'platform', 'darwin')
+    monkeypatch.setattr(discovery.Path, 'home', lambda: tmp_path)
+    monkeypatch.setattr(discovery.shutil, 'which', lambda _: None)
+    monkeypatch.setattr(discovery.os, 'access', lambda path, mode: path in {bundled, user_bin})
+    assert discovery.cli_executable('codex') == str(user_bin)
+    user_bin.unlink()
+    assert discovery.cli_executable('codex') == str(bundled)
 
 
 def test_desktop_versions_use_install_time(tmp_path):
