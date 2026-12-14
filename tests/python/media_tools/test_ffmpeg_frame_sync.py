@@ -73,8 +73,9 @@ def test_exact_frame_extraction_keeps_ordinals_of_variable_rate_video_with_real_
     decoded = processing.frames_of(source, tmp_path / 'all')
     assert len(decoded) == 4
     pixels = lambda image: Image.open(image).convert('RGB').tobytes()
-    frames = processing.extract_video_frames(source.read_bytes(), (3, 0, 3))
-    assert [pixels(io.BytesIO(frame)) for frame in frames] == [pixels(decoded[index]) for index in (3, 0, 3)]
+    for requested in ((3, 0), (3, 3)):
+        frames = processing.extract_video_frames(source.read_bytes(), requested)
+        assert [pixels(io.BytesIO(frame)) for frame in frames] == [pixels(decoded[index]) for index in requested]
     with pytest.raises(ProjectError, match='导帧超出源视频帧范围'):
         processing.extract_video_frames(source.read_bytes(), (0, 4))
 
