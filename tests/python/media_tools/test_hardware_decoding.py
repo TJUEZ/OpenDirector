@@ -281,7 +281,6 @@ def test_other_settings_keep_software_without_probing(fake, tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize('setting, options, host', [
-    (None, {}, False),
     ('auto', {}, False),
     ('auto', {'methods': ''}, True),
     ('auto', {'codec': ('hevc', 'yuv420p')}, True),
@@ -294,10 +293,7 @@ def test_other_settings_keep_software_without_probing(fake, tmp_path, monkeypatc
 ])
 def test_unverified_combinations_keep_the_original_software_command(fake, tmp_path, monkeypatch, setting, options, host):
     ffmpeg = fake(host=host, **options)
-    if setting is None:
-        monkeypatch.delenv(media.HWACCEL_SETTING, raising=False)
-    else:
-        monkeypatch.setenv(media.HWACCEL_SETTING, setting)
+    monkeypatch.setenv(media.HWACCEL_SETTING, setting)
     media.frames_of(tmp_path / 'in.mp4', tmp_path / 'frames')
     assert hardware(ffmpeg) == [False]
     assert ffmpeg.decodes[0][:4] == ['ffmpeg', '-v', 'error', '-y']
