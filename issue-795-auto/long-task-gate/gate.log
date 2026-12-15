@@ -1,0 +1,30 @@
+## head 5adfa2b2e9ace7946bbc0197412a11f48a14d74c
+Darwin 25.6.0 arm64
+Apple M4
+ffmpeg version 9.1-https://www.martin-riedl.de Copyright (c) 2000-2026 the FFmpeg developers
+Tue Dec 15 12:14:13 UTC 2026
+tos1080-300s-60s.mp4 round=0 mode=off decode=[none] {"frames": 1441, "wall": 8.077743208035827, "cpu": 66.20465, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=0 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 10.387804082827643, "cpu": 64.673103, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=1 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 7.305806417018175, "cpu": 66.187022, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=1 mode=off decode=[none] {"frames": 1441, "wall": 7.640264624962583, "cpu": 71.768147, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=2 mode=off decode=[none] {"frames": 1441, "wall": 7.926913624862209, "cpu": 72.31143399999999, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=2 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 7.599968458060175, "cpu": 68.584737, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=3 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 8.149348667124286, "cpu": 68.412986, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=3 mode=off decode=[none] {"frames": 1441, "wall": 8.10911558312364, "cpu": 73.52531400000001, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=4 mode=off decode=[none] {"frames": 1441, "wall": 9.315222874982283, "cpu": 72.60446999999999, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=4 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 8.081206958042458, "cpu": 69.35080500000001, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=5 mode=default decode=[requested=videotoolbox confirmed=videotoolbox] {"frames": 1441, "wall": 8.930123999947682, "cpu": 69.049226, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos1080-300s-60s.mp4 round=5 mode=off decode=[none] {"frames": 1441, "wall": 8.02319149998948, "cpu": 74.558282, "digest": "d0e6e67d9b3be611cfe3990ee064a8c6848e8ad51d14c4c3136951164bd432f0", "error": null}
+tos4k-300s-20s.mp4 round=0 mode=off decode=[none] {"frames": 482, "wall": 13.633032583165914, "cpu": 119.07918599999999, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=0 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 28.70488000009209, "cpu": 225.638316, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=1 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 31.02512187510729, "cpu": 226.68281900000002, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=1 mode=off decode=[none] {"frames": 482, "wall": 13.052794249961153, "cpu": 120.65825600000001, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=2 mode=off decode=[none] {"frames": 482, "wall": 13.10336516587995, "cpu": 122.41377, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=2 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 25.795370124978945, "cpu": 235.17825, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=3 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 25.838715250138193, "cpu": 237.149445, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=3 mode=off decode=[none] {"frames": 482, "wall": 13.43254283303395, "cpu": 124.24107500000001, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=4 mode=off decode=[none] {"frames": 482, "wall": 13.708689624909312, "cpu": 125.12464299999999, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=4 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 26.829787916969508, "cpu": 242.214049, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=5 mode=default decode=[requested=videotoolbox confirmed=software reason=decode-errors] {"frames": 482, "wall": 26.55284025007859, "cpu": 240.548744, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+tos4k-300s-20s.mp4 round=5 mode=off decode=[none] {"frames": 482, "wall": 13.689699625130743, "cpu": 126.13481800000001, "digest": "e5b0b1a8e5fe4ae8513baed1de95d6ec38356df77b8e5ed38432178b5d25984c", "error": null}
+Tue Dec 15 12:21:03 UTC 2026
