@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 MAX_JSON_USAGE_BYTES = 2 * 1024 * 1024
 
 
-_DATA_URI = re.compile(r"data:([A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+|);base64,([A-Za-z0-9+/]+={0,2})")
+_DATA_URI = re.compile(r"data:([A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+|);base64,([A-Za-z0-9+/]+={0,2})", re.IGNORECASE)
 
 
 def _media_summary(match: re.Match[str]) -> str:
@@ -41,7 +41,7 @@ def _media_summary(match: re.Match[str]) -> str:
 
 def trace_safe_payload(value: object) -> object:
     if isinstance(value, str):
-        return _DATA_URI.sub(_media_summary, value) if "base64," in value else value
+        return _DATA_URI.sub(_media_summary, value)
     if isinstance(value, list):
         return [trace_safe_payload(item) for item in value]
     if isinstance(value, dict):

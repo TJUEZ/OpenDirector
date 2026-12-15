@@ -120,6 +120,23 @@ def test_trace_safe_payload_keeps_surrounding_text_and_never_raises():
     assert traced[5]['content'] == _summary(bytes(3), 'application/octet-stream')
 
 
+@pytest.mark.parametrize('marker', [
+    'DATA:IMAGE/PNG;BASE64,',
+    'Data:image/png;Base64,',
+    'data:IMAGE/PNG;Base64,',
+    'DATA:image/png;base64,',
+])
+def test_trace_safe_payload_matches_data_uri_markers_regardless_of_case(marker):
+    from opendirector.agent.model_gateway import trace_safe_payload
+
+    raw = b'\x89PNG' + b'y' * 300
+    uri = marker + base64.b64encode(raw).decode()
+    expected = _summary(raw, marker[len('data:'):marker.index(';')])
+    assert trace_safe_payload('tool result: ' + uri + ' done') == 'tool result: ' + expected + ' done'
+    assert trace_safe_payload({'image_url': {'url': uri}}) == {'image_url': {'url': expected}}
+    assert trace_safe_payload([uri + '\nnext line', 'plain text']) == [expected + '\nnext line', 'plain text']
+
+
 def test_trace_summarises_inline_media_but_forwards_it_unchanged(tmp_path):
     image = base64.b64encode(b'PNG-frame' * 1000).decode()
     uri = f'data:image/png;base64,{image}'
@@ -510,3 +527,27 @@ def test_split_sse_chunks_and_cache_read_write_token_dialects(tmp_path):
         assert summary['cacheWritePromptTokens'] == 120
         assert summary['cacheHitRate'] == 0.75
     asyncio.run(run())
+
+
+def test_mixed_case_data_uri_is_summarised_in_the_trace_but_sent_unchanged(tmp_path):
+    raw = b'\x89PNG' + b'z' * 3000
+    uri = 'DATA:IMAGE/PNG;BASE64,' + base64.b64encode(raw).decode()
+    text = 'Attached media from tool result:\n' + uri
+    sent = []
+
+    def handler(upstream):
+        sent.append(json.loads(upstream.content))
+        return httpx.Response(200, headers={'content-type': 'text/event-stream'}, content=b'ok')
+
+    async def run():
+        async with gateway_server(tmp_path, handler) as (_, url):
+            async with httpx.AsyncClient(trust_env=False, timeout=3) as client:
+                async with client.stream('POST', url, headers={'Authorization': 'Bearer local-token'},
+                                         json={'messages': [{'role': 'user', 'content': text}]}) as response:
+                    assert response.status_code == 200
+                    assert await response.aread() == b'ok'
+    asyncio.run(run())
+    assert [item['messages'][0]['content'] for item in sent] == [text]
+    traced = next(r for r in records(tmp_path) if r['event'] == 'model.request')['payload']['messages']
+    assert traced[0]['content'] == 'Attached media from tool result:\n' + _summary(raw, 'IMAGE/PNG')
+    assert base64.b64encode(raw).decode() not in (tmp_path / 'model.jsonl').read_text()
