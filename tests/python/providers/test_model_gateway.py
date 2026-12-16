@@ -137,6 +137,18 @@ def test_trace_safe_payload_matches_data_uri_markers_regardless_of_case(marker):
     assert trace_safe_payload([uri + '\nnext line', 'plain text']) == [expected + '\nnext line', 'plain text']
 
 
+@pytest.mark.parametrize('neighbour', ['\u017f', '\u0131', '\u212a'])
+def test_case_insensitive_match_stays_ascii_and_keeps_adjacent_unicode_text(neighbour):
+    from opendirector.agent.model_gateway import trace_safe_payload
+
+    raw = b'\x89PNG' + b'u' * 30
+    encoded = base64.b64encode(raw).decode().rstrip('=')
+    assert trace_safe_payload('DATA:IMAGE/PNG;BASE64,' + encoded + neighbour + ' tail') \
+        == _summary(raw, 'IMAGE/PNG') + neighbour + ' tail'
+    assert trace_safe_payload('data:image/p' + neighbour + 'g;base64,' + encoded) \
+        == 'data:image/p' + neighbour + 'g;base64,' + encoded
+
+
 def test_trace_summarises_inline_media_but_forwards_it_unchanged(tmp_path):
     image = base64.b64encode(b'PNG-frame' * 1000).decode()
     uri = f'data:image/png;base64,{image}'
