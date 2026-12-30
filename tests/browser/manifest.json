@@ -882,6 +882,13 @@
       ]
     },
     {
+      "file": "assets/library_search_import.mjs",
+      "lanes": [
+        "extended"
+      ],
+      "note": "Bilingual asset library search followed by import from another canvas, the Assets tab and the Subjects tab, with the imported nodes read back from the project."
+    },
+    {
       "file": "assets/subject_library.mjs",
       "scenario": "subject_library",
       "lanes": [

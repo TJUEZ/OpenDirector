@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { CanvasIcon } from "../canvas/CanvasIcon";
 import { AssetsPanel } from "./AssetsPanel";
 import { SubjectsPanel } from "./SubjectsPanel";
@@ -59,13 +59,6 @@ export function AssetLibraryDialog({
     [reload, setReload] = useState(0);
   const busy = working || subjectBusy;
   const reset = useCallback(() => setSelected(new Set()), []);
-  useEffect(() => {
-    reset();
-    setNotice("");
-    setItems([]);
-    setCanvasItems([]);
-    setLoading(true);
-  }, [tab, query, reset]);
   const toggle = useCallback(
     (entry: { id: string }) =>
       setSelected((current) => frameMode && !current.has(entry.id)
@@ -166,6 +159,7 @@ export function AssetLibraryDialog({
                 onClick={() => {
                   if (tab === entry.key) return;
                   reset();
+                  setNotice("");
                   setItems([]);
                   setCanvasItems([]);
                   setLoading(true);
@@ -186,9 +180,7 @@ export function AssetLibraryDialog({
               disabled={busy}
               onChange={(event) => {
                 reset();
-                setItems([]);
-                setCanvasItems([]);
-                setLoading(true);
+                setNotice("");
                 setQuery(event.target.value);
               }}
             />
