@@ -1,0 +1,11 @@
+head1
+{"passed":true,"results":[{"locale":"zh-CN","canvases":true,"assets":true,"subjects":true},{"locale":"en-US","canvases":true,"assets":true,"subjects":true}]}
+head2
+{"passed":true,"results":[{"locale":"zh-CN","canvases":true,"assets":true,"subjects":true},{"locale":"en-US","canvases":true,"assets":true,"subjects":true}]}
+prev1
+AssertionError [ERR_ASSERTION]: assets import stayed disabled: 正在读取素材。
+prev2
+AssertionError [ERR_ASSERTION]: assets import stayed disabled: 正在读取素材。
+base
+AssertionError [ERR_ASSERTION]: canvases import stayed disabled: 正在读取素材。
+DONE
